@@ -373,7 +373,7 @@ describe("Colony", () => {
 				const colony = new Colony(host);
 				colony.sync(makeSettings({ count: 5 }), [], makeBounds());
 				assert.deepEqual(
-					colony.cats.map((c) => c.palette),
+					colony.cats.map((c) => c.look),
 					["a", "b", "c", "a", "b"],
 				);
 			});
@@ -386,7 +386,7 @@ describe("Colony", () => {
 					makeBounds(),
 				);
 				assert.deepEqual(
-					colony.cats.map((c) => c.palette),
+					colony.cats.map((c) => c.look),
 					["a", "b"],
 				);
 			});
@@ -396,7 +396,7 @@ describe("Colony", () => {
 				// than crash on an undefined palette.
 				const colony = new Colony(fakeHost([]));
 				colony.sync(makeSettings({ count: 1 }), [], makeBounds());
-				assert.equal(colony.cats[0].palette, "tabby-orange");
+				assert.equal(colony.cats[0].look, "tabby-orange");
 			});
 
 			it("reassigns palettes when the choice changes", () => {
@@ -407,7 +407,7 @@ describe("Colony", () => {
 					makeBounds(),
 				);
 				assert.deepEqual(
-					colony.cats.map((c) => c.palette),
+					colony.cats.map((c) => c.look),
 					["a", "a"],
 				);
 
@@ -417,14 +417,12 @@ describe("Colony", () => {
 					makeBounds(),
 				);
 				assert.deepEqual(
-					colony.cats.map((c) => c.palette),
+					colony.cats.map((c) => c.look),
 					["b", "b"],
 					"an existing cat should change coat",
 				);
 				assert.deepEqual(
-					colony.cats.map(
-						(c) => (viewOf(c).frame as { palette: string }).palette,
-					),
+					colony.cats.map((c) => (viewOf(c).frame as { look: string }).look),
 					["b", "b"],
 					"the new coat should be drawn without waiting for a frame step",
 				);
@@ -438,7 +436,7 @@ describe("Colony", () => {
 					makeBounds(),
 				);
 				assert.deepEqual(
-					colony.cats.map((c) => c.palette),
+					colony.cats.map((c) => c.look),
 					["a", "a", "c"],
 				);
 			});
@@ -1509,4 +1507,114 @@ describe("rubbing a bowl beside waiting cats", () => {
 			assert.equal(bowl.food, BOWL_PORTIONS);
 		});
 	}
+});
+
+describe("Christmas", () => {
+	const CHRISTMAS = new Date(2026, 11, 24);
+	const hatted = (colony: Colony) =>
+		colony.cats.map((c) => c.look.endsWith("+santa-hat"));
+	const tick = (
+		colony: Colony,
+		settings: ReturnType<typeof makeSettings>,
+		seconds: number,
+		idleTime = 0,
+	) => {
+		const world = makeWorld({ pointer: { x: -5000, y: -5000, idleTime } });
+		for (let t = 0; t < seconds; t += 0.1) colony.update(0.1, world, settings);
+	};
+
+	it("dresses every cat, over whatever it already wears", () => {
+		const host = fakeHost();
+		host.date = CHRISTMAS;
+		const colony = new Colony(host);
+		const settings = makeSettings({
+			count: 2,
+			catPalettes: ["custom"],
+			catCoats: ["plain #112233 #445566 #778899"],
+			catAccessories: ["", "bow #00ff00"],
+		});
+		colony.sync(settings, [], null);
+		assert.deepEqual(
+			colony.cats.map((c) => c.look),
+			[
+				"plain-112233-445566-778899+santa-hat",
+				"tabby-orange+bow-00ff00+santa-hat",
+			],
+		);
+		assert.deepEqual(
+			host.worn,
+			colony.cats.map((c) => c.look),
+		);
+	});
+
+	it("leaves everything alone the rest of the year", () => {
+		const host = fakeHost();
+		const colony = new Colony(host);
+		const settings = makeSettings();
+		colony.sync(settings, [], makeBounds());
+		tick(colony, settings, 5);
+		assert.deepEqual(hatted(colony), [false, false, false]);
+		assert.equal(host.flakes.length, 0);
+	});
+
+	it("starts and ends by itself while the desktop stays on", () => {
+		const host = fakeHost();
+		host.date = new Date(2026, 10, 30, 23, 59);
+		const colony = new Colony(host);
+		const settings = makeSettings({ count: 1 });
+		colony.sync(settings, [], makeBounds());
+		assert.deepEqual(hatted(colony), [false]);
+		host.date = new Date(2026, 11, 1);
+		tick(colony, settings, 61);
+		assert.deepEqual(hatted(colony), [true]);
+		assert.ok(host.flakes.length > 0);
+		host.date = new Date(2027, 0, 7);
+		tick(colony, settings, 75);
+		assert.deepEqual(hatted(colony), [false]);
+		assert.ok(host.flakes.every((f) => f.destroyed));
+	});
+
+	it("keeps the hats when only the snow is switched off", () => {
+		const host = fakeHost();
+		host.date = CHRISTMAS;
+		const colony = new Colony(host);
+		const settings = makeSettings({ count: 1, snow: false });
+		colony.sync(settings, [], makeBounds());
+		tick(colony, settings, 5);
+		assert.deepEqual(hatted(colony), [true]);
+		assert.equal(host.flakes.length, 0);
+	});
+
+	it("stops snowing over sleeping cats, and only then goes quiet", () => {
+		const host = fakeHost();
+		host.date = CHRISTMAS;
+		const colony = new Colony(host);
+		const settings = makeSettings({ count: 1, mouseInterval: 0 });
+		colony.sync(settings, [], makeBounds());
+		tick(colony, settings, 5);
+		const [cat] = colony.cats;
+		assert.ok(cat);
+		let quietEarly = false;
+		for (let t = 0; t < 60 && !colony.allAsleep(settings); t += 0.1) {
+			tick(colony, settings, 0.1, 100);
+			const inTheAir = host.flakes.some((f) => !f.destroyed);
+			if (inTheAir && colony.allAsleep(settings)) quietEarly = true;
+		}
+		assert.equal(cat.state, State.SLEEP);
+		assert.equal(quietEarly, false);
+		assert.equal(colony.allAsleep(settings), true);
+		assert.ok(host.flakes.every((f) => f.destroyed));
+	});
+
+	it("takes the snow down with the colony", () => {
+		const host = fakeHost();
+		host.date = CHRISTMAS;
+		const colony = new Colony(host);
+		const settings = makeSettings({ count: 1 });
+		colony.sync(settings, [], makeBounds());
+		tick(colony, settings, 2);
+		colony.destroy();
+		assert.ok(host.flakes.length > 0);
+		assert.ok(host.flakes.every((f) => f.destroyed));
+	});
 });

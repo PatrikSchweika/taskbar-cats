@@ -25,7 +25,7 @@ function makeCat(x: number, index = 0): Cat {
 	return new Cat({
 		view: new FakeCatView(),
 		sprites: fakeSprites(),
-		palette: "tabby-orange",
+		look: "tabby-orange",
 		size: 48,
 		x,
 		index,

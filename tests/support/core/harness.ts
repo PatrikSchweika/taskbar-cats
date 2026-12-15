@@ -1,10 +1,12 @@
 import type { Cat, CatConfig, CatContext } from "../../../src/core/cat.ts";
 import type { Bounds, ColonyHost, World } from "../../../src/core/colony.ts";
 import { defaultSettings, type Settings } from "../../../src/core/config.ts";
+import type { Look } from "../../../src/core/looks.ts";
 import { Mouse } from "../../../src/core/mouse.ts";
 import { Prop, type PropKind } from "../../../src/core/props.ts";
 import type {
 	CatView,
+	FlakeView,
 	FrameHandle,
 	IconRect,
 	LabelView,
@@ -15,8 +17,9 @@ import type {
 export function fakeSprites(palettes = ["tabby-orange"]): SpriteSource {
 	return {
 		palettes,
-		frames: (palette: string, animation: string) =>
-			[0, 1, 2, 3].map((frame) => ({ palette, animation, frame })),
+		wear: () => {},
+		frames: (look: string, animation: string) =>
+			[0, 1, 2, 3].map((frame) => ({ look, animation, frame })),
 		// A bowl has a frame per fill level, like the real manifest.
 		propFrames: (name: string) =>
 			(name === "bowl" ? [0, 1, 2] : [0, 1]).map((frame) => ({
@@ -92,6 +95,24 @@ export class FakeLabelView implements LabelView {
 
 	setVisible(visible: boolean): void {
 		this.visible = visible;
+	}
+
+	destroy(): void {
+		this.destroyed = true;
+	}
+}
+
+/** A FlakeView that records where the snow put it. */
+export class FakeFlakeView implements FlakeView {
+	x = 0;
+	y = 0;
+	opacity = 0;
+	destroyed = false;
+
+	place(x: number, y: number, opacity: number): void {
+		this.x = x;
+		this.y = y;
+		this.opacity = opacity;
 	}
 
 	destroy(): void {
@@ -208,17 +229,37 @@ export function fakeHost(palettes = ["tabby-orange"]): ColonyHost & {
 	propViews: FakeCatView[];
 	toyViews: FakeCatView[];
 	labels: FakeLabelView[];
+	flakes: FakeFlakeView[];
+	/** The looks last asked for, by key. */
+	worn: string[];
+	/** Settable, and out of season unless a test says otherwise. */
+	date: Date;
 } {
 	const views: FakeCatView[] = [];
 	const propViews: FakeCatView[] = [];
 	const toyViews: FakeCatView[] = [];
 	const labels: FakeLabelView[] = [];
-	return {
+	const flakes: FakeFlakeView[] = [];
+	const host = {
 		labels,
+		flakes,
+		worn: [] as string[],
+		date: new Date(2026, 6, 1),
+		now: (): Date => host.date,
 		views,
 		propViews,
 		toyViews,
-		sprites: fakeSprites(palettes),
+		sprites: {
+			...fakeSprites(palettes),
+			wear: (looks: readonly Look[]): void => {
+				host.worn = looks.map((look) => look.key);
+			},
+		},
+		createFlakeView: () => {
+			const flake = new FakeFlakeView();
+			flakes.push(flake);
+			return flake;
+		},
 		createView: () => {
 			const view = new FakeCatView();
 			views.push(view);
@@ -240,6 +281,7 @@ export function fakeHost(palettes = ["tabby-orange"]): ColonyHost & {
 			return view;
 		},
 	};
+	return host;
 }
 
 export function makeSettings(over: Partial<Settings> = {}): Settings {

@@ -3,7 +3,7 @@
  * and not platform.
  *
  * Extracted so the GNOME extension and the Windows overlay share cat count,
- * palette cycling, auto-sizing against the dock, sleep detection and pointer
+ * what each wears, auto-sizing against the dock, sleep detection and pointer
  * idle tracking — and now the furniture and the mouse, which are the colony's
  * too. Both platforms then reduce to "find the dock, build a World, call
  * update()".
@@ -13,7 +13,7 @@ import { POSITION_LISTS } from "./arrange.js";
 import { Cat, type CatConfig, State } from "./cat.js";
 import type { Settings } from "./config.js";
 import { AUTO_POSITION } from "./config.js";
-import { resolveCatPalette } from "./looks.js";
+import { type Look, resolveCatLook } from "./looks.js";
 import { Mouse } from "./mouse.js";
 import { NameTag } from "./nameTag.js";
 import {
@@ -26,9 +26,12 @@ import {
 	type Span,
 } from "./props.js";
 import { RubDetector } from "./rub.js";
+import { isChristmas } from "./season.js";
+import { Snowfall } from "./snow.js";
 import { Playground, playRate } from "./social.js";
 import type {
 	CatView,
+	FlakeView,
 	IconRect,
 	LabelView,
 	Rect,
@@ -38,6 +41,7 @@ import type {
 export const ACTIVE_INTERVAL_MS = 33; // ~30Hz while anything is happening
 export const DROWSY_INTERVAL_MS = 250; // when every cat is asleep or the dock is gone
 const POINTER_EPS = 2; // px of jitter that does not count as movement
+const SEASON_CHECK = 60; // seconds between looks at the calendar
 const DEFAULT_SIZE = 40; // used only until the dock can be measured
 
 /** The name cat `index` goes by: its own, trimmed, or "Cat N". */
@@ -133,6 +137,13 @@ export interface ColonyHost {
 	createToyView(): CatView;
 	/** Make the label for name tags, above everything and never reactive. */
 	createLabelView(): LabelView;
+	/**
+	 * Make a snowflake `size` logical pixels across, behind everything else on
+	 * the overlay and never reactive.
+	 */
+	createFlakeView(size: number): FlakeView;
+	/** Today's date, for the season. Tests replace it. */
+	now?(): Date;
 }
 
 /**
@@ -228,6 +239,10 @@ export class Colony {
 	private _lastPointerX = Number.NaN;
 	/** Made on the first update, so a colony that never runs draws nothing. */
 	private _nameTag: NameTag | null = null;
+	private readonly _snow: Snowfall;
+	/** Whether it is Christmas, and the seconds until that is looked up again. */
+	private _festive = false;
+	private _seasonIn = SEASON_CHECK;
 	private _size = 0;
 	private _layoutKey = "";
 	private _mouseInterval = -1;
@@ -235,6 +250,7 @@ export class Colony {
 
 	constructor(host: ColonyHost) {
 		this._host = host;
+		this._snow = new Snowfall((size) => host.createFlakeView(size));
 	}
 
 	get beds(): Prop[] {
@@ -267,8 +283,23 @@ export class Colony {
 		return Math.round(Math.min(96, Math.max(20, median)));
 	}
 
+	/** What every cat should have on today, making sure the sprites exist. */
+	private _looks(settings: Settings): Look[] {
+		this._seasonIn = SEASON_CHECK;
+		this._festive = isChristmas(
+			settings.season,
+			this._host.now?.() ?? new Date(),
+		);
+		const { sprites } = this._host;
+		const looks = Array.from({ length: settings.count }, (_, i) =>
+			resolveCatLook(settings, i, sprites.palettes, this._festive),
+		);
+		sprites.wear(looks);
+		return looks;
+	}
+
 	/**
-	 * Add or remove cats to match the settings, and reapply palette and size to
+	 * Add or remove cats to match the settings, and reapply look and size to
 	 * the ones that stay. The same for the furniture, and the mouse timer.
 	 *
 	 * @param onRemove called for each cat about to be destroyed, so a platform
@@ -282,7 +313,7 @@ export class Colony {
 		onRemove?: (cat: Cat) => void,
 	): void {
 		const size = this.sizeFor(icons);
-		const available = this._host.sprites.palettes;
+		const looks = this._looks(settings);
 
 		while (this.cats.length > settings.count) {
 			const cat = this.cats.pop();
@@ -302,7 +333,7 @@ export class Colony {
 				new Cat({
 					view: this._host.createView(),
 					sprites: this._host.sprites,
-					palette: resolveCatPalette(settings, i, available),
+					look: looks[i]?.key ?? "",
 					size: resolveCatSize(settings, i, size),
 					x,
 					index: i,
@@ -310,9 +341,9 @@ export class Colony {
 			);
 		}
 
-		// Palette assignment and size can change without the count changing.
+		// Looks and sizes can change without the count changing.
 		this.cats.forEach((cat, i) => {
-			cat.palette = resolveCatPalette(settings, i, available);
+			cat.look = looks[i]?.key ?? cat.look;
 			cat.index = i;
 			cat.setSize(resolveCatSize(settings, i, size));
 		});
@@ -463,6 +494,15 @@ export class Colony {
 		}
 		this._layout(world, world.icons);
 
+		// Christmas starts and ends while the desktop stays logged in.
+		this._seasonIn -= dt;
+		if (this._seasonIn <= 0) {
+			const looks = this._looks(settings);
+			this.cats.forEach((cat, i) => {
+				cat.look = looks[i]?.key ?? cat.look;
+			});
+		}
+
 		// The mouse moves first, so the cats chase where it is, not where it was.
 		if (this.mouse) {
 			this.mouse.update(dt, {
@@ -533,6 +573,16 @@ export class Colony {
 		this._nameTag ??= new NameTag(this._host.createLabelView());
 		this._nameTag.update(dt, hovered, this.cats, world.floorY, settings);
 
+		// No snow over sleeping cats: it would keep the tick at full rate.
+		const [first] = this.cats;
+		this._snow.update(
+			dt,
+			this._festive && settings.snow && !this._catsAsleep(settings),
+			world,
+			// The icon size again, in the space the cats are placed in.
+			first ? (size * first.size) / first.iconSize : size,
+		);
+
 		for (const prop of this.props)
 			prop.update(
 				dt,
@@ -551,6 +601,10 @@ export class Colony {
 
 	/** True when nothing is going to move until the user does. */
 	allAsleep(settings: Settings): boolean {
+		return !this._snow.falling && this._catsAsleep(settings);
+	}
+
+	private _catsAsleep(settings: Settings): boolean {
 		return (
 			settings.sleepAfter > 0 &&
 			this.cats.length > 0 &&
@@ -569,6 +623,7 @@ export class Colony {
 		this.mouse = null;
 		this._nameTag?.destroy();
 		this._nameTag = null;
+		this._snow.destroy();
 		this._size = 0;
 		this._layoutKey = "";
 	}

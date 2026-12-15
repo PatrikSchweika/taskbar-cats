@@ -133,7 +133,8 @@ function isRooted(state: CatState): boolean {
 interface CatOptions {
 	view: CatView;
 	sprites: SpriteSource;
-	palette: string;
+	/** The key of the look this cat wears, as `core/looks.ts` makes them. */
+	look: string;
 	size: number;
 	x: number;
 	index?: number;
@@ -172,7 +173,7 @@ export class Cat {
 	hunger: number;
 
 	private readonly _sprites: SpriteSource;
-	private _palette = "";
+	private _look = "";
 	private _frame = 0;
 	private _frameTime = 0;
 	private _target: number;
@@ -197,10 +198,10 @@ export class Cat {
 	/** Which side the chaser was on when the dash began. */
 	private _dashSide = 1;
 
-	constructor({ view, sprites, palette, size, x, index = 0 }: CatOptions) {
+	constructor({ view, sprites, look, size, x, index = 0 }: CatOptions) {
 		this.view = view;
 		this._sprites = sprites;
-		this.palette = palette;
+		this.look = look;
 		this.iconSize = size;
 		this.size = size;
 		this.index = index;
@@ -225,17 +226,17 @@ export class Cat {
 		this.view.destroy();
 	}
 
-	get palette(): string {
-		return this._palette;
+	get look(): string {
+		return this._look;
 	}
 
 	/**
-	 * A new coat shows at once rather than at the next animation step, which
-	 * for a sleeping cat could be most of a second away.
+	 * A new look shows at once, if it is ready, rather than at the next
+	 * animation step, which for a sleeping cat could be most of a second away.
 	 */
-	set palette(palette: string) {
-		if (palette === this._palette) return;
-		this._palette = palette;
+	set look(look: string) {
+		if (look === this._look) return;
+		this._look = look;
 		this._applyFrame();
 	}
 
@@ -370,7 +371,7 @@ export class Cat {
 	}
 
 	private _applyFrame(): void {
-		const frames = this._sprites.frames(this.palette, this.state);
+		const frames = this._sprites.frames(this.look, this.state);
 		if (!frames.length) return;
 		this.view.setFrame(frames[this._frame % frames.length]);
 	}

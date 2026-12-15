@@ -7,6 +7,8 @@
  * physics drive both.
  */
 
+import type { Look } from "./looks.js";
+
 export interface Rect {
 	x: number;
 	y: number;
@@ -48,8 +50,17 @@ export type FrameHandle = unknown;
  */
 export interface SpriteSource {
 	readonly palettes: readonly string[];
-	/** Frames for one animation, falling back to 'idle' for unknown names. */
-	frames(palette: string, animation: string): readonly FrameHandle[];
+	/**
+	 * The looks the cats have on from now on. Whatever is not a fixed palette
+	 * is composed in the background, and looks no longer named are dropped.
+	 */
+	wear(looks: readonly Look[]): void;
+	/**
+	 * Frames for one animation of a look, by the look's key, falling back to
+	 * 'idle' for unknown names. Empty while the look is still being composed,
+	 * in which case the cat keeps showing what it has.
+	 */
+	frames(look: string, animation: string): readonly FrameHandle[];
 	/**
 	 * Frames for one prop — a bed, a scratching post, the mouse. Empty when the
 	 * install has no art for it, in which case the prop is simply not drawn.
@@ -66,6 +77,13 @@ export interface LabelView {
 	/** Anchor the label's bottom centre at this point. */
 	place(centreX: number, bottomY: number): void;
 	setVisible(visible: boolean): void;
+	destroy(): void;
+}
+
+/** One snowflake: a small white square. Never reactive, like everything here. */
+export interface FlakeView {
+	/** Move its top-left corner. @param opacity 0 (invisible) to 1. */
+	place(x: number, y: number, opacity: number): void;
 	destroy(): void;
 }
 
