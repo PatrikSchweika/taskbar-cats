@@ -5,7 +5,7 @@
  * setting appears in this window as soon as it exists in core/config.ts — the
  * same property that makes the GNOME prefs dialog and this one agree on ranges.
  */
-import { resolveCatPalette } from "../../../core/colony.js";
+
 import {
 	AUTO_POSITION,
 	BOOL_SETTINGS,
@@ -21,6 +21,7 @@ import {
 	hasModifier,
 	parseAccelerator,
 } from "../../../core/hotkey.js";
+import { resolveCatPalette } from "../../../core/looks.js";
 import type { SpriteManifest } from "../../../core/sprites.js";
 import type { SettingsDescription } from "../ipc.js";
 import { SpritePreview } from "./preview.js";

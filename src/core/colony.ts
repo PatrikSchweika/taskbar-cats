@@ -13,6 +13,7 @@ import { POSITION_LISTS } from "./arrange.js";
 import { Cat, type CatConfig, State } from "./cat.js";
 import type { Settings } from "./config.js";
 import { AUTO_POSITION } from "./config.js";
+import { resolveCatPalette } from "./looks.js";
 import { Mouse } from "./mouse.js";
 import { NameTag } from "./nameTag.js";
 import {
@@ -38,22 +39,6 @@ export const ACTIVE_INTERVAL_MS = 33; // ~30Hz while anything is happening
 export const DROWSY_INTERVAL_MS = 250; // when every cat is asleep or the dock is gone
 const POINTER_EPS = 2; // px of jitter that does not count as movement
 const DEFAULT_SIZE = 40; // used only until the dock can be measured
-const FALLBACK_PALETTE = "tabby-orange";
-
-/**
- * The palette cat `index` wears: its own, if it has one that exists on disk,
- * otherwise its turn through every palette the install has. Shared with the
- * settings UIs so a cat on Auto previews exactly what it will get.
- */
-export function resolveCatPalette(
-	settings: Pick<Settings, "catPalettes">,
-	index: number,
-	available: readonly string[],
-): string {
-	const own = settings.catPalettes[index];
-	if (own && available.includes(own)) return own;
-	return available[index % available.length] ?? FALLBACK_PALETTE;
-}
 
 /** The name cat `index` goes by: its own, trimmed, or "Cat N". */
 export function resolveCatName(

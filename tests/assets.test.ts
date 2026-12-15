@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { ACCESSORIES, SANTA_HAT } from "../src/core/looks.ts";
 
 const CATS = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -21,6 +22,7 @@ const manifest = JSON.parse(
 	palettes: string[];
 	animations: Record<string, number>;
 	props: Record<string, number>;
+	accessories: string[];
 };
 
 const GRID = 32;
@@ -53,6 +55,51 @@ function everyFrame(): { name: string; svg: string }[] {
 		svg: readFileSync(join(CATS, name), "utf8"),
 	}));
 }
+
+/** Every accessory frame: one for each cat frame, per accessory. */
+function accessoryFrames(): { name: string; svg: string }[] {
+	return manifest.accessories.flatMap((accessory) =>
+		Object.entries(manifest.animations).flatMap(([animation, count]) =>
+			Array.from({ length: count }, (_, i) => {
+				const name = `accessories/${accessory}/${animation}_${i}.svg`;
+				return { name, svg: readFileSync(join(CATS, name), "utf8") };
+			}),
+		),
+	);
+}
+
+describe("generated accessories", () => {
+	it("has everything the settings offer, and the Christmas hat", () => {
+		assert.deepEqual(
+			[...manifest.accessories].sort(),
+			[...ACCESSORIES, SANTA_HAT].sort(),
+		);
+	});
+
+	it("draws each on the cats' grid, clear of the edges", () => {
+		for (const { name, svg } of accessoryFrames()) {
+			assert.match(svg, /viewBox="0 0 32 32"/, name);
+			const rects = paintedRects(svg);
+			assert.ok(rects.length > 4, `${name} looks empty`);
+			for (const r of rects) {
+				assert.ok(r.x > 0 && r.x + r.w < GRID, `${name}: touches a side`);
+				assert.ok(r.y > 0 && r.y < GRID, `${name}: touches the top`);
+			}
+		}
+	});
+
+	it("has no stray frames the manifest does not know about", () => {
+		const frames = Object.values(manifest.animations).reduce((n, c) => n + c);
+		const dirs = readdirSync(join(CATS, "accessories"));
+		assert.deepEqual(dirs.sort(), [...manifest.accessories].sort());
+		for (const dir of dirs)
+			assert.equal(
+				readdirSync(join(CATS, "accessories", dir)).length,
+				frames,
+				dir,
+			);
+	});
+});
 
 describe("generated sprites", () => {
 	it("has every frame the manifest promises", () => {

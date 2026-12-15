@@ -5,8 +5,6 @@ import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
 
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
-
-import { resolveCatPalette } from "../../core/colony.js";
 import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
@@ -24,6 +22,7 @@ import {
 	hasModifier,
 	parseAccelerator,
 } from "../../core/hotkey.js";
+import { resolveCatPalette } from "../../core/looks.js";
 import { loadManifest, SpritePreview } from "./preview.js";
 
 function spinRow(

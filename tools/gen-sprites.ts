@@ -10,7 +10,13 @@
  * The props — a bed, a scratching post and the mouse — are drawn on the same
  * grid with the same tools, so they scale with the cats and share the outline.
  *
+ * Accessories — collars, a bow tie, a Santa hat — are drawn on their own
+ * transparent canvas, placed by where each pose puts the cat's head. The
+ * runtime (src/core/looks.ts) lays them over a coat, so one set of frames fits
+ * every cat.
+ *
  * Output: src/assets/cats/<palette>/<anim>_<n>.svg
+ *         src/assets/cats/accessories/<name>/<anim>_<n>.svg
  *         src/assets/cats/props/<prop>_<n>.svg
  * Run:    npm run sprites
  */
@@ -18,7 +24,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PALETTES, type Palette } from "../src/core/coat.ts";
+import {
+	accessoryPalette,
+	DEFAULT_ACCESSORY_COLOUR,
+	PALETTES,
+	type Palette,
+} from "../src/core/coat.ts";
 
 const SIZE = 32; // grid is SIZE x SIZE, viewBox is 0 0 SIZE SIZE
 const BASELINE = 31; // y of the ground; the cat's feet rest here
@@ -57,9 +68,20 @@ const radians = (deg: number): number => (deg * Math.PI) / 180;
 
 type Point = [number, number];
 
+/** Where a pose put the cat's head, for an accessory to hang on. */
+export interface Head {
+	x: number;
+	y: number;
+	r: number;
+	/** Unit vector from the head towards the body: where the neck is. */
+	neck: Point;
+}
+
 export class Canvas {
 	readonly size: number;
 	readonly g: Cell[][];
+	/** Set once a cat's head has been drawn. */
+	head: Head | null = null;
 
 	constructor(size = SIZE) {
 		this.size = size;
@@ -240,6 +262,8 @@ interface HeadOptions {
 	lookUp?: number;
 	eye?: Eye;
 	earPerk?: number;
+	/** The middle of the chest, which is the side the neck is on. */
+	chest: Point;
 }
 
 /** Head centred at (hx, hy), facing right. */
@@ -248,9 +272,16 @@ function drawHead(
 	pal: Palette,
 	hx: number,
 	hy: number,
-	{ r = 5.4, lookUp = 0.0, eye = "open", earPerk = 0.0 }: HeadOptions = {},
+	{ r = 5.4, lookUp = 0.0, eye = "open", earPerk = 0.0, chest }: HeadOptions,
 ): void {
 	const ec = fur(pal, true);
+	const away = Math.hypot(chest[0] - hx, chest[1] - hy);
+	c.head = {
+		x: hx,
+		y: hy,
+		r,
+		neck: [(chest[0] - hx) / away, (chest[1] - hy) / away],
+	};
 
 	// Ears: triangles rooted on the skull, tips leaning back when not perked.
 	const lean = 1.4 * (1.0 - earPerk);
@@ -449,6 +480,7 @@ function drawQuadruped(c: Canvas, pal: Palette, p: Pose): void {
 			lookUp: p.lookUp ?? 0.0,
 			eye: p.eye ?? "open",
 			earPerk: p.earPerk ?? 0.4,
+			chest: [cx + 3, cy],
 		},
 	);
 }
@@ -484,6 +516,7 @@ function drawSitting(c: Canvas, pal: Palette, p: Pose): void {
 		lookUp: p.lookUp ?? 0.0,
 		eye: p.eye ?? "open",
 		earPerk: p.earPerk ?? 0.8,
+		chest: [cx + 3, cy],
 	});
 
 	if (p.heart !== undefined) {
@@ -524,6 +557,7 @@ function drawScratching(c: Canvas, pal: Palette, p: Pose): void {
 		lookUp: 0.25,
 		eye: p.eye ?? "open",
 		earPerk: 0.3,
+		chest: [hx + 3, hy - 4],
 	});
 
 	// Forelegs LAST so they sit above the torso. They reach out to the RIGHT
@@ -556,7 +590,12 @@ function drawSleeping(c: Canvas, pal: Palette, p: Pose): void {
 	applyBodyPattern(c, pal, cx, cy, rx, ry);
 
 	// Head tucked down against the body
-	drawHead(c, pal, cx + 6.0, cy - 1.5, { r: 4.6, eye: "closed", earPerk: 0.0 });
+	drawHead(c, pal, cx + 6.0, cy - 1.5, {
+		r: 4.6,
+		eye: "closed",
+		earPerk: 0.0,
+		chest: [cx, cy],
+	});
 
 	// zzz
 	const zs: Point[] = [
@@ -851,12 +890,121 @@ export const PROP_POSES: Record<PropName, Pose[]> = {
 	mouse: [{ phase: 0 }, { phase: 1 }],
 };
 
+// -- accessories -------------------------------------------------------------
+// Drawn on a canvas of their own in the same cell roles. `cat` is the finished
+// frame underneath, read to keep a collar on the neck and off the background.
+
+type AccessoryPlan = (a: Canvas, cat: Canvas, head: Head) => void;
+
+/** The throat: just under the chin, where a bell or a bow hangs. */
+function throat({ x, y, r, neck }: Head): Point {
+	// Turned from the neck towards the front, so it shows on a cat in profile.
+	const turn = radians(-38);
+	const dx = neck[0] * Math.cos(turn) - neck[1] * Math.sin(turn);
+	const dy = neck[0] * Math.sin(turn) + neck[1] * Math.cos(turn);
+	// Whole pixels, so what hangs there keeps its shape from frame to frame.
+	return [pyRound(x + dx * (r + 0.6)), pyRound(y + dy * (r + 0.6))];
+}
+
+/** Copy rows of cells with their top left corner at (x, y). */
+function stamp(a: Canvas, x: number, y: number, rows: string[]): void {
+	rows.forEach((row, dy) => {
+		[...row].forEach((cell, dx) => {
+			if (cell !== TRANSPARENT) a.put(x + dx, y + dy, cell as Cell);
+		});
+	});
+}
+
+/** A band round the neck: an arc just outside the head, on the cat only. */
+const drawCollar: AccessoryPlan = (a, cat, { x, y, r, neck }) => {
+	for (let py = 0; py < cat.size; py++)
+		for (let px = 0; px < cat.size; px++) {
+			const under = cat.get(px, py);
+			if (under === TRANSPARENT || under === "K") continue;
+			const dx = px - x;
+			const dy = py - y;
+			const d = Math.hypot(dx, dy);
+			if (d < r - 0.4 || d > r + 1.5) continue;
+			if ((dx * neck[0] + dy * neck[1]) / d < Math.cos(radians(62))) continue;
+			a.put(px, py, d > r + 0.6 ? "D" : "B");
+		}
+};
+
+/** The collar, with a round bell hanging at the throat. */
+const drawBell: AccessoryPlan = (a, cat, head) => {
+	const [x, y] = throat(head);
+	drawCollar(a, cat, head);
+	stamp(a, x - 2, y - 1, [".PPP.", "PWEEP", "PEEEP", "PEPEP", ".PPP."]);
+};
+
+/** A bow tie at the throat. */
+const drawBow: AccessoryPlan = (a, _cat, head) => {
+	const [x, y] = throat(head);
+	stamp(a, x - 3, y - 1, [
+		"BB...BB", //
+		"BBBLBBB",
+		"DBBDBBD",
+		"DD...DD",
+	]);
+	a.outline("K");
+};
+
+/** A Santa hat pulled down between the ears, its tip flopped backwards. */
+const drawSantaHat: AccessoryPlan = (a, _cat, { x, y, r }) => {
+	stamp(a, pyRound(x) - 7, pyRound(y - r * 0.78) - 5, [
+		"....BBBB....",
+		"..BBBBBBB...",
+		"WWBDDBBBBB..",
+		"WW..DDDBBBB.",
+		"...WWWWWWWWW",
+		"...WWWWWWWWW",
+	]);
+	a.outline("K");
+};
+
+export const ACCESSORIES = {
+	collar: drawCollar,
+	bell: drawBell,
+	bow: drawBow,
+	"santa-hat": drawSantaHat,
+} as const satisfies Record<string, AccessoryPlan>;
+export type AccessoryName = keyof typeof ACCESSORIES;
+
+/** The colours an accessory is committed in; a collar is repainted when worn. */
+const ACCESSORY_PALETTES: Record<AccessoryName, Palette> = {
+	collar: accessoryPalette(DEFAULT_ACCESSORY_COLOUR),
+	bell: accessoryPalette(DEFAULT_ACCESSORY_COLOUR),
+	bow: accessoryPalette(DEFAULT_ACCESSORY_COLOUR),
+	"santa-hat": {
+		...accessoryPalette("#d22f2f"),
+		K: "#5e1616",
+		W: "#fbfbfb",
+	},
+};
+
+/** One accessory frame, for the cat drawn by the same plan and pose. */
+export function buildAccessoryFrame(
+	name: AccessoryName,
+	plan: PlanName,
+	params: Pose,
+): Canvas {
+	// Every palette puts the head and body in the same place, so any will do.
+	const cat = buildFrame(PALETTES.black as Palette, plan, params);
+	const a = new Canvas();
+	if (cat.head) ACCESSORIES[name](a, cat, cat.head);
+	return a;
+}
+
 // -- SVG emission ------------------------------------------------------------
 
 const HEART_COLOUR = "#e5484d";
 
-/** Run-length merge each row into <rect> elements, grouped by colour. */
-function toSvg(c: Canvas, pal: Palette): string {
+/**
+ * Run-length merge each row into <rect> elements, grouped by cell role. The
+ * role is kept as the group's class, which is what lets the runtime repaint a
+ * frame: going by colour would confuse roles that happen to share one.
+ */
+export function toSvg(c: Canvas, pal: Palette): string {
 	const runs = new Map<Cell, [number, number, number][]>();
 	for (let y = 0; y < c.size; y++) {
 		let x = 0;
@@ -883,7 +1031,7 @@ function toSvg(c: Canvas, pal: Palette): string {
 		const cells = runs.get(ch);
 		const colour = ch === "H" ? HEART_COLOUR : pal[ch as keyof Palette];
 		if (!cells || typeof colour !== "string") continue;
-		out.push(`<g fill="${colour}">`);
+		out.push(`<g class="${ch}" fill="${colour}">`);
 		for (const [x, y, w] of cells)
 			out.push(`<rect x="${x}" y="${y}" width="${w}" height="1"/>`);
 		out.push("</g>");
@@ -944,6 +1092,24 @@ function main(): void {
 	const palettes = Object.keys(PALETTES).length;
 	console.log(`wrote ${total} frames for ${palettes} palettes into ${root}`);
 
+	let worn = 0;
+	for (const name of Object.keys(ACCESSORIES) as AccessoryName[]) {
+		const dir = join(root, "accessories", name);
+		mkdirSync(dir, { recursive: true });
+		for (const [anim, [plan, frames]] of Object.entries(POSES)) {
+			frames.forEach((params, i) => {
+				const c = buildAccessoryFrame(name, plan, params);
+				checkFrame(c, `accessories/${name}/${anim}_${i}`);
+				writeFileSync(
+					join(dir, `${anim}_${i}.svg`),
+					toSvg(c, ACCESSORY_PALETTES[name]),
+				);
+				worn += 1;
+			});
+		}
+	}
+	console.log(`wrote ${worn} accessory frames`);
+
 	const propsDir = join(root, "props");
 	mkdirSync(propsDir, { recursive: true });
 	let props = 0;
@@ -967,6 +1133,10 @@ function main(): void {
 	const manifest =
 		"{\n" +
 		`  "palettes": [${names.map((p) => `"${p}"`).join(", ")}],\n` +
+		`  "accessories": [${Object.keys(ACCESSORIES)
+			.sort()
+			.map((a) => `"${a}"`)
+			.join(", ")}],\n` +
 		'  "animations": {\n' +
 		`${anims.map(([a, [, fr]]) => `    "${a}": ${fr.length}`).join(",\n")}` +
 		"\n  },\n" +

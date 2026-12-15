@@ -1,5 +1,6 @@
 {
   "palettes": ["black", "calico", "grey-tabby", "siamese", "tabby-orange", "white"],
+  "accessories": ["bell", "bow", "collar", "santa-hat"],
   "animations": {
     "alert": 1,
     "eat": 2,

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" shape-rendering="crispEdges">
-<g fill="#43301f">
+<g class="K" fill="#43301f">
 <rect x="20" y="9" width="1" height="1"/>
 <rect x="26" y="9" width="1" height="1"/>
 <rect x="19" y="10" width="1" height="1"/>
@@ -78,7 +78,7 @@
 <rect x="21" y="31" width="1" height="1"/>
 <rect x="26" y="31" width="1" height="1"/>
 </g>
-<g fill="#5b4335">
+<g class="D" fill="#5b4335">
 <rect x="20" y="10" width="1" height="1"/>
 <rect x="26" y="10" width="1" height="1"/>
 <rect x="20" y="11" width="1" height="1"/>
@@ -122,7 +122,7 @@
 <rect x="14" y="31" width="4" height="1"/>
 <rect x="22" y="31" width="4" height="1"/>
 </g>
-<g fill="#e6d8c0">
+<g class="B" fill="#e6d8c0">
 <rect x="22" y="13" width="4" height="1"/>
 <rect x="20" y="14" width="8" height="1"/>
 <rect x="20" y="15" width="9" height="1"/>
@@ -144,23 +144,23 @@
 <rect x="10" y="25" width="1" height="1"/>
 <rect x="12" y="26" width="1" height="1"/>
 </g>
-<g fill="#f7efe0">
+<g class="L" fill="#f7efe0">
 <rect x="12" y="23" width="8" height="1"/>
 <rect x="11" y="24" width="10" height="1"/>
 <rect x="11" y="25" width="10" height="1"/>
 <rect x="13" y="26" width="6" height="1"/>
 </g>
-<g fill="#dba0aa">
+<g class="P" fill="#dba0aa">
 <rect x="20" y="12" width="1" height="1"/>
 <rect x="26" y="12" width="1" height="1"/>
 <rect x="29" y="19" width="1" height="1"/>
 </g>
-<g fill="#4fb0d6">
+<g class="E" fill="#4fb0d6">
 <rect x="24" y="16" width="2" height="1"/>
 <rect x="24" y="17" width="2" height="1"/>
 <rect x="24" y="18" width="2" height="1"/>
 </g>
-<g fill="#ffffff">
+<g class="W" fill="#ffffff">
 <rect x="26" y="16" width="1" height="1"/>
 </g>
 </svg>

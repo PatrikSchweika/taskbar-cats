@@ -9,10 +9,10 @@ import {
 	interleaveProps,
 	PointerTracker,
 	propUnderPointer,
-	resolveCatPalette,
 	resolveCatSize,
 } from "../../src/core/colony.ts";
 import { AUTO_POSITION } from "../../src/core/config.ts";
+import { resolveCatPalette } from "../../src/core/looks.ts";
 import { BOWL_PORTIONS } from "../../src/core/props.ts";
 import {
 	type FakeCatView,

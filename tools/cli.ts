@@ -194,10 +194,12 @@ function validate(): boolean {
 			palettes,
 			animations,
 			props = {},
+			accessories = [],
 		} = JSON.parse(readFileSync(manifestPath, "utf8")) as {
 			palettes: string[];
 			animations: Record<string, number>;
 			props?: Record<string, number>;
+			accessories?: string[];
 		};
 		let count = 0;
 		let missing = 0;
@@ -208,14 +210,15 @@ function validate(): boolean {
 				missing++;
 			}
 		};
-		for (const palette of palettes)
+		const worn = accessories.map((name) => `accessories/${name}`);
+		for (const dir of [...palettes, ...worn])
 			for (const [anim, frames] of Object.entries(animations))
-				for (let i = 0; i < frames; i++) expect(`${palette}/${anim}_${i}.svg`);
+				for (let i = 0; i < frames; i++) expect(`${dir}/${anim}_${i}.svg`);
 		for (const [prop, frames] of Object.entries(props))
 			for (let i = 0; i < frames; i++) expect(`props/${prop}_${i}.svg`);
 		if (!missing)
 			console.log(
-				`sprites: ok (${count} frames, ${palettes.length} palettes, ${Object.keys(props).length} props)`,
+				`sprites: ok (${count} frames, ${palettes.length} palettes, ${accessories.length} accessories, ${Object.keys(props).length} props)`,
 			);
 	}
 	return ok;

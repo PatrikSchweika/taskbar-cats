@@ -188,6 +188,9 @@ export function coatPalette(coat: Coat): Palette {
 	return palette;
 }
 
+/** What a collar is before anyone picks a colour for it. */
+export const DEFAULT_ACCESSORY_COLOUR = "#c0392b";
+
 /**
  * The colours of an accessory in one picked colour. Its bell stays brass and
  * its highlights white.
