@@ -55,6 +55,7 @@ const DEFAULTS: Record<string, unknown> = {
 	"name-tags": true,
 	"cat-coats": [],
 	"cat-accessories": [],
+	"cat-tails": [],
 	// Not "auto": the suite has to pass in December too.
 	season: "off",
 	"christmas-hats": true,
@@ -327,6 +328,27 @@ describe("TaskbarCatsExtension", () => {
 			);
 			assert.match(worn[0], /\/black\//);
 			assert.match(worn[1], /\/siamese\//);
+		});
+
+		it("changes a cat's tail live", async () => {
+			const { settings } = enableExtension({ "cat-count": 1 });
+			tick(2);
+			const shown = () =>
+				String(
+					(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path,
+				);
+			const before = shown();
+			settings.__change("cat-tails", ["fluffy"]);
+			await __finishIO();
+			tick(10);
+			assert.match(shown(), /\+fluffy\//);
+			settings.__change("cat-tails", [""]);
+			tick(10);
+			assert.equal(
+				shown().split("/").at(-2),
+				before.split("/").at(-2),
+				"back to the palette's own files",
+			);
 		});
 
 		it("dresses a cat in its own colours, hat and collar, live", async () => {

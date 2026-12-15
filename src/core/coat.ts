@@ -93,6 +93,23 @@ export const PALETTES: Record<string, Palette> = {
 export const PATTERNS = ["plain", "stripes", "points", "patches"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
+/** The fixed palette drawn with each pattern, to be repainted. */
+export const PATTERN_PALETTES: Record<Pattern, string> = {
+	plain: "black",
+	stripes: "grey-tabby",
+	points: "siamese",
+	patches: "calico",
+};
+
+/** The pattern a palette is drawn with. */
+export function patternOf(palette: Palette): Pattern {
+	return PATTERNS.find((p) => p !== "plain" && palette[p]) ?? "plain";
+}
+
+/** The tails a cat can have besides the regular one, as the settings show. */
+export const TAILS = ["bobtail", "long", "fluffy", "curled"] as const;
+export type TailName = (typeof TAILS)[number];
+
 /** A custom coat. Colours are always lower-case `#rrggbb`. */
 export interface Coat {
 	pattern: Pattern;
@@ -128,6 +145,11 @@ export function parseCoat(text: string): Coat | null {
 	return { pattern: known, fur, markings, eyes };
 }
 
+/** Read a stored tail. Null for the regular one, or for junk. */
+export function parseTail(text: string): TailName | null {
+	return TAILS.find((tail) => tail === text) ?? null;
+}
+
 /** The stored form {@link parseCoat} reads. */
 export function formatCoat({ pattern, fur, markings, eyes }: Coat): string {
 	return [pattern, fur, markings, eyes].join(" ");
@@ -138,8 +160,12 @@ export function coatOfPalette(name: string): Coat {
 	const palette =
 		(Object.hasOwn(PALETTES, name) && PALETTES[name]) ||
 		(PALETTES["tabby-orange"] as Palette);
-	const pattern = PATTERNS.find((p) => p !== "plain" && palette[p]) ?? "plain";
-	return { pattern, fur: palette.B, markings: palette.D, eyes: palette.E };
+	return {
+		pattern: patternOf(palette),
+		fur: palette.B,
+		markings: palette.D,
+		eyes: palette.E,
+	};
 }
 
 type Rgb = [number, number, number];

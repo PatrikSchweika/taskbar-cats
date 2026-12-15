@@ -158,6 +158,12 @@
       <description>One entry per cat: collar, bell or bow, then its colour, as in "bell #c0392b". Empty or missing means none.</description>
     </key>
 
+    <key name="cat-tails" type="as">
+      <default>[]</default>
+      <summary>Tail of each cat</summary>
+      <description>One entry per cat: bobtail, long, fluffy or curled. Empty or missing means a regular tail.</description>
+    </key>
+
     <key name="season" type="s">
       <choices>
         <choice value="auto"/>

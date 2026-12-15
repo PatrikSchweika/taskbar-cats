@@ -370,10 +370,12 @@ describe("season", () => {
 			"cat-palettes": ["custom"],
 			"cat-coats": ["stripes #e8913c #c26a1e #3f7a44"],
 			"cat-accessories": ["", "bell #c0392b"],
+			"cat-tails": ["", "long"],
 		});
 		assert.equal(original.christmasSnow, false);
 		assert.equal(original.christmasHats, false);
 		assert.deepEqual(original.catAccessories, ["", "bell #c0392b"]);
+		assert.deepEqual(original.catTails, ["", "long"]);
 		assert.deepEqual(normalizeSettings(toStorage(original)), original);
 	});
 });

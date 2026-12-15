@@ -1,6 +1,6 @@
 {
 	"name": "taskbar-cats",
-	"version": "1.9.2",
+	"version": "1.10.0",
 	"productName": "Taskbar Cats",
 	"private": true,
 	"type": "module",

@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Palette } from "../../src/core/coat.ts";
+import { type Palette, TAILS } from "../../src/core/coat.ts";
 import {
 	buildAccessoryFrame,
 	buildFrame,
@@ -104,6 +104,44 @@ describe("sitting art", () => {
 				}
 			});
 		}
+	});
+});
+
+describe("tail art", () => {
+	const orange = PALETTES["tabby-orange"] as Palette;
+
+	it("gives every tail a shape of its own in every frame", () => {
+		for (const [anim, [plan, frames]] of Object.entries(POSES))
+			frames.forEach((pose, i) => {
+				const shapes = [undefined, ...TAILS].map((tail) =>
+					buildFrame(orange, plan, { ...pose, tail })
+						.g.map((row) => row.join(""))
+						.join("\n"),
+				);
+				assert.equal(new Set(shapes).size, shapes.length, `${anim}_${i}`);
+			});
+	});
+
+	it("leaves the head where accessories expect it", () => {
+		// Accessories are placed on a cat with a regular tail, and worn by all.
+		for (const [plan, frames] of Object.values(POSES))
+			for (const pose of frames)
+				for (const tail of TAILS)
+					assert.deepEqual(
+						buildFrame(orange, plan, { ...pose, tail }).head,
+						buildFrame(orange, plan, pose).head,
+					);
+	});
+
+	it("runs from a stub to longer than regular", () => {
+		const [plan, frames] = POSES.idle as (typeof POSES)[string];
+		const top = (tail?: (typeof TAILS)[number]): number =>
+			buildFrame(orange, plan, { ...frames[0], tail }).g.findIndex((row) =>
+				// The tail is all there is this far back.
+				row.slice(0, 9).some((cell) => cell !== "."),
+			);
+		assert.ok(top("bobtail") > top(), "a bobtail is shorter");
+		assert.ok(top("long") < top(), "a long one is longer");
 	});
 });
 

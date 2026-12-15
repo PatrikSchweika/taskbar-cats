@@ -27,6 +27,10 @@ Keep up to eight cats. Each one gets its own name, size and fur: pick one of six
 coats or mix your own colours. Add a collar, a bell or a bow tie if the cat
 agrees. Hover over a cat to see its name.
 
+![Cats standing and sitting with a regular tail, a bobtail, a long, a fluffy and a curled one](docs/images/tails.svg)
+
+Tails come regular, bobbed, long, fluffy or curled, and go with any fur.
+
 ![Cats in Santa hats while it snows](docs/images/christmas.svg)
 
 From 1 December to 6 January they wear Santa hats and it snows along the dock.

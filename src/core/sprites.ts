@@ -1,8 +1,9 @@
 /**
  * The sprite manifest, and the rules for reading it, without any file I/O.
  *
- * Cat frames live at assets/cats/<palette>/<animation>_<n>.svg, what a cat can
- * wear at assets/cats/accessories/<name>/<animation>_<n>.svg, and the props
+ * Cat frames live at assets/cats/<palette>/<animation>_<n>.svg, cats with
+ * another tail at assets/cats/tails/<tail>/<pattern>/<animation>_<n>.svg, what a
+ * cat can wear at assets/cats/accessories/<name>/<animation>_<n>.svg, and the props
  * (beds, scratching posts, the mouse) at assets/cats/props/<name>_<n>.svg; all
  * are described by assets/cats/manifest.json, so neither platform has to guess
  * frame counts. GNOME loads those paths through Gio; the Windows renderer
@@ -21,6 +22,8 @@ export interface SpriteManifest {
 	props?: Record<string, number>;
 	/** What a cat can wear, drawn for every animation. Optional like props. */
 	accessories?: string[];
+	/** The tails besides the regular one. Optional like props. */
+	tails?: string[];
 }
 
 /** The directory under the sprite root that holds the prop frames. */
@@ -28,6 +31,9 @@ export const PROPS_DIR = "props";
 
 /** The directory under the sprite root that holds the accessory frames. */
 export const ACCESSORIES_DIR = "accessories";
+
+/** The directory under the sprite root that holds the cats with other tails. */
+export const TAILS_DIR = "tails";
 
 /** The animation every unknown state falls back to. */
 export const FALLBACK_ANIMATION = "idle";
@@ -45,7 +51,8 @@ export function isSpriteManifest(value: unknown): value is SpriteManifest {
 		names(m.palettes) &&
 		counts(m.animations) &&
 		(m.props === undefined || counts(m.props)) &&
-		(m.accessories === undefined || names(m.accessories))
+		(m.accessories === undefined || names(m.accessories)) &&
+		(m.tails === undefined || names(m.tails))
 	);
 }
 
@@ -77,6 +84,16 @@ export function accessoryPath(
 	frame: number,
 ): string {
 	return `${ACCESSORIES_DIR}/${framePath(name, animation, frame)}`;
+}
+
+/** The relative path of one frame of a cat with another tail. */
+export function tailPath(
+	tail: string,
+	pattern: string,
+	animation: string,
+	frame: number,
+): string {
+	return `${TAILS_DIR}/${tail}/${framePath(pattern, animation, frame)}`;
 }
 
 /** The relative path of one prop frame. */

@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PALETTES, parseCoat } from "../../src/core/coat.ts";
+import {
+	PALETTES,
+	PATTERNS,
+	parseCoat,
+	parseTail,
+	TAILS,
+} from "../../src/core/coat.ts";
 import {
 	composeFrame,
 	formatAccessory,
@@ -125,6 +131,30 @@ describe("resolveCatLook", () => {
 		assert.equal(parseAccessory("party-hat #00ff00"), null);
 	});
 
+	it("gives a cat with another tail the frames that have it", () => {
+		for (const tail of TAILS)
+			for (const palette of AVAILABLE) {
+				const l = look({ catPalettes: [palette], catTails: [tail] });
+				assert.equal(l.key, `${palette}+${tail}`);
+				assert.equal(l.palette, palette, "what it falls back to");
+				assert.equal(isStock(l), false);
+				const { base } = lookPaths(l, "sit", 0);
+				const pattern = base.match(/^tails\/(\w+)\/(\w+)\/sit_0\.svg$/);
+				assert.equal(pattern?.[1], tail);
+				assert.ok(PATTERNS.some((p) => p === pattern?.[2]));
+			}
+	});
+
+	it("keeps the regular tail for none, junk, or another cat's", () => {
+		for (const catTails of [[], [""], ["../x"], ["LONG"], ["", "long"]]) {
+			const l = look({ catTails });
+			assert.equal(l.tail, null);
+			assert.equal(isStock(l), true);
+		}
+		assert.equal(parseTail("long"), "long");
+		assert.equal(parseTail("toString"), null);
+	});
+
 	it("gives looks that differ different keys, safe to use as file names", () => {
 		const custom = { catPalettes: ["custom"], catCoats: [COAT] };
 		const all = [
@@ -134,6 +164,9 @@ describe("resolveCatLook", () => {
 			look({ catAccessories: ["collar #00ff00"] }),
 			look({ catAccessories: ["collar #00ff01"] }),
 			look({ catAccessories: ["bow #00ff00"] }),
+			...TAILS.map((tail) => look({ catTails: [tail] })),
+			look({ ...custom, catTails: ["long"] }),
+			look({ catTails: ["long"], catAccessories: ["bow #00ff00"] }),
 			look(custom),
 			look({ ...custom, catCoats: [COAT.replace("stripes", "plain")] }),
 			look({ ...custom, catAccessories: ["bow #00ff00"] }, "christmas"),
@@ -178,6 +211,44 @@ describe("composeFrame", () => {
 		assert.equal(roles.W, "#ffffff");
 		assert.notEqual(roles.L, "#ffffff");
 		assert.ok(!svg.includes(PALETTES.black?.B ?? "?"), "no old fur left");
+	});
+
+	it("only changes the tail when the tail is all that changes", () => {
+		// The frames with other tails exist in one palette per pattern. A cat in
+		// any other has to come out in exactly its own colours.
+		for (const [name, palette] of Object.entries(PALETTES)) {
+			const own = new Map(fills(read(`${name}/walk_0.svg`)));
+			for (const tail of TAILS) {
+				const svg = compose(
+					look({ catPalettes: [name], catTails: [tail] }),
+					"walk",
+				);
+				for (const [role, colour] of fills(svg))
+					assert.equal(
+						colour,
+						own.get(role) ?? palette[role as keyof typeof palette],
+						`${name}/${tail}: ${role}`,
+					);
+			}
+		}
+	});
+
+	it("puts a custom coat, an accessory and a hat on any tail", () => {
+		for (const tail of TAILS) {
+			const svg = compose(
+				look(
+					{
+						catPalettes: ["custom"],
+						catCoats: [COAT],
+						catTails: [tail],
+						catAccessories: ["collar #00ff00"],
+					},
+					"christmas",
+				),
+			);
+			for (const colour of ["#112233", "#445566", "#00ff00", "#d22f2f"])
+				assert.ok(svg.includes(colour), `${tail}: ${colour}`);
+		}
 	});
 
 	it("leaves the heart red whatever the coat", () => {

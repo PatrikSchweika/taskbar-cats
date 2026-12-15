@@ -19,6 +19,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { PATTERNS } from "../src/core/coat.ts";
 import { writeZipFromDirectory } from "./zip.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -195,11 +196,13 @@ function validate(): boolean {
 			animations,
 			props = {},
 			accessories = [],
+			tails = [],
 		} = JSON.parse(readFileSync(manifestPath, "utf8")) as {
 			palettes: string[];
 			animations: Record<string, number>;
 			props?: Record<string, number>;
 			accessories?: string[];
+			tails?: string[];
 		};
 		let count = 0;
 		let missing = 0;
@@ -211,14 +214,17 @@ function validate(): boolean {
 			}
 		};
 		const worn = accessories.map((name) => `accessories/${name}`);
-		for (const dir of [...palettes, ...worn])
+		const tailed = tails.flatMap((tail) =>
+			PATTERNS.map((pattern) => `tails/${tail}/${pattern}`),
+		);
+		for (const dir of [...palettes, ...tailed, ...worn])
 			for (const [anim, frames] of Object.entries(animations))
 				for (let i = 0; i < frames; i++) expect(`${dir}/${anim}_${i}.svg`);
 		for (const [prop, frames] of Object.entries(props))
 			for (let i = 0; i < frames; i++) expect(`props/${prop}_${i}.svg`);
 		if (!missing)
 			console.log(
-				`sprites: ok (${count} frames, ${palettes.length} palettes, ${accessories.length} accessories, ${Object.keys(props).length} props)`,
+				`sprites: ok (${count} frames, ${palettes.length} palettes, ${tails.length} other tails, ${accessories.length} accessories, ${Object.keys(props).length} props)`,
 			);
 	}
 	return ok;

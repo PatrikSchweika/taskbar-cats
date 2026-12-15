@@ -12,6 +12,9 @@ import {
 	formatCoat,
 	PATTERNS,
 	parseCoat,
+	parseTail,
+	TAILS,
+	type TailName,
 } from "../../../core/coat.js";
 import {
 	AUTO_POSITION,
@@ -141,6 +144,13 @@ const ACCESSORY_LABELS: Record<AccessoryName, string> = {
 	collar: "Collar",
 	bell: "Collar with bell",
 	bow: "Bow tie",
+};
+
+const TAIL_LABELS: Record<TailName, string> = {
+	bobtail: "Bobtail",
+	long: "Long",
+	fluffy: "Fluffy",
+	curled: "Curled",
 };
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -284,9 +294,9 @@ async function main(): Promise<void> {
 	}
 
 	// -- each cat ----------------------------------------------------------
-	// One block per cat: a name, a palette or a coat of its own, an accessory, a
-	// size with an Auto box, and a preview of what that cat will actually wear.
-	// Rebuilt when the count changes; otherwise every settings echo just
+	// One block per cat: a name, a palette or a coat of its own, a tail, an
+	// accessory, a size with an Auto box, and a preview of what that cat will
+	// actually wear. Rebuilt when the count changes; otherwise every settings echo just
 	// refreshes the values.
 	const catRows = (): void => {
 		const section = element("div", "cats");
@@ -310,6 +320,7 @@ async function main(): Promise<void> {
 			fur: HTMLInputElement;
 			markings: HTMLInputElement;
 			eyes: HTMLInputElement;
+			tail: HTMLSelectElement;
 			accessory: HTMLSelectElement;
 			accessoryColour: HTMLInputElement;
 			/** Shown only while they mean something: see `reflect`. */
@@ -329,6 +340,7 @@ async function main(): Promise<void> {
 			const catPalettes = [...current.catPalettes];
 			const catCoats = [...current.catCoats];
 			const catAccessories = [...current.catAccessories];
+			const catTails = [...current.catTails];
 			const catSizes = [...current.catSizes];
 			controls.forEach((c, i) => {
 				catNames[i] = c.name.value;
@@ -350,6 +362,7 @@ async function main(): Promise<void> {
 							colour: c.accessoryColour.value,
 						})
 					: "";
+				catTails[i] = c.tail.value;
 				catSizes[i] = c.auto.checked ? 0 : Number(c.size.value);
 			});
 			for (let k = 0; k < controls.length; k++) {
@@ -362,6 +375,7 @@ async function main(): Promise<void> {
 				catPalettes,
 				catCoats,
 				catAccessories,
+				catTails,
 				catSizes,
 			});
 		};
@@ -431,6 +445,10 @@ async function main(): Promise<void> {
 					];
 					block.append(...coatRows);
 
+					const tail = dropDown(TAILS, (t) => TAIL_LABELS[t]);
+					tail.insertBefore(new Option("Regular", ""), tail.firstChild);
+					block.appendChild(row("Tail", undefined, tail));
+
 					const accessory = dropDown(ACCESSORIES, (a) => ACCESSORY_LABELS[a]);
 					accessory.insertBefore(new Option("None", ""), accessory.firstChild);
 					block.appendChild(row("Accessory", undefined, accessory));
@@ -475,6 +493,7 @@ async function main(): Promise<void> {
 						fur,
 						markings,
 						eyes,
+						tail,
 						accessory,
 						accessoryColour,
 						coatRows,
@@ -503,6 +522,7 @@ async function main(): Promise<void> {
 						fur,
 						markings,
 						eyes,
+						tail,
 						accessory,
 						accessoryColour,
 					])
@@ -533,6 +553,7 @@ async function main(): Promise<void> {
 				if (coat) showCoat(c, coat);
 				c.palette.value =
 					coat || description.palettes.includes(palette) ? palette : "";
+				c.tail.value = parseTail(settings.catTails[i] ?? "") ?? "";
 				const worn = parseAccessory(settings.catAccessories[i] ?? "");
 				c.accessory.value = worn?.name ?? "";
 				if (worn) c.accessoryColour.value = worn.colour;

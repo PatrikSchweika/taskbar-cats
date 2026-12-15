@@ -7,6 +7,11 @@
  * the draw* functions), so tweaking the art means editing numbers, not 100+
  * hand-authored files.
  *
+ * Besides the regular tail, a cat can have one of TAILS. Those are whole cats
+ * too, because the outline runs round cat and tail as one shape and a tail laid
+ * over a finished cat would show a seam. There is one set for each fur pattern,
+ * which the runtime repaints in the cat's own colours.
+ *
  * The props — a bed, a scratching post and the mouse — are drawn on the same
  * grid with the same tools, so they scale with the cats and share the outline.
  *
@@ -16,6 +21,7 @@
  * every cat.
  *
  * Output: src/assets/cats/<palette>/<anim>_<n>.svg
+ *         src/assets/cats/tails/<tail>/<pattern>/<anim>_<n>.svg
  *         src/assets/cats/accessories/<name>/<anim>_<n>.svg
  *         src/assets/cats/props/<prop>_<n>.svg
  * Run:    npm run sprites
@@ -28,7 +34,10 @@ import {
 	accessoryPalette,
 	DEFAULT_ACCESSORY_COLOUR,
 	PALETTES,
+	PATTERN_PALETTES,
 	type Palette,
+	TAILS,
+	type TailName,
 } from "../src/core/coat.ts";
 
 const SIZE = 32; // grid is SIZE x SIZE, viewBox is 0 0 SIZE SIZE
@@ -239,6 +248,8 @@ export interface Pose {
 	tailAngle?: number;
 	tailCurl?: number;
 	tailLen?: number;
+	/** Undefined is the regular tail. */
+	tail?: TailName;
 	headDx?: number;
 	headDy?: number;
 	lookUp?: number;
@@ -338,22 +349,20 @@ function drawHead(
 	c.put(hx + r * 0.92, hy + r * 0.3 + 1, "K");
 }
 
-/**
- * Tail as a quadratic bezier rooted at (x, y) and extending outward.
- *
- * angle in degrees: 180 = straight back, 90 = straight up. `curl` bends the
- * tip perpendicular to that direction.
- */
-function drawTail(
-	c: Canvas,
-	pal: Palette,
-	x: number,
-	y: number,
-	angle: number,
-	curl = 1.0,
-	length = 9,
-): void {
-	const tc = fur(pal, true);
+/** Where a tail starts and how the pose holds it. */
+interface TailPose {
+	x: number;
+	y: number;
+	/** In degrees: 180 is straight back, 90 straight up. */
+	angle: number;
+	/** Bends the middle perpendicular to that direction. */
+	curl: number;
+	length: number;
+	tail: TailName | undefined;
+}
+
+/** The regular tail's line, from the root at 0 to the tip at 1. */
+function tailLine({ x, y, angle, curl, length }: TailPose) {
 	const a = radians(angle);
 	const dx = Math.cos(a);
 	const dy = -Math.sin(a);
@@ -364,15 +373,23 @@ function drawTail(
 	const my = y + dy * length * 0.5;
 	const ctrlx = mx + -dy * curl * 4.0;
 	const ctrly = my + dx * curl * 4.0;
-
-	const at = (t: number): Point => {
+	return (t: number): Point => {
 		const u = 1 - t;
 		return [
 			u * u * x + 2 * u * t * ctrlx + t * t * tipx,
 			u * u * y + 2 * u * t * ctrly + t * t * tipy,
 		];
 	};
+}
 
+/** Tail rooted at (x, y) and extending outward, in the cat's own style. */
+function drawTail(c: Canvas, pal: Palette, pose: TailPose): void {
+	if (pose.tail) {
+		TAIL_PLANS[pose.tail](c, pal, pose);
+		return;
+	}
+	const tc = fur(pal, true);
+	const at = tailLine(pose);
 	let prev: Point | null = null;
 	const steps = 14;
 	for (let i = 0; i <= steps; i++) {
@@ -389,6 +406,121 @@ function drawTail(
 			c.thickLine(px, py, px, py, "D", 2);
 		}
 }
+
+/**
+ * Paint a tail as a run of discs along `line`, `radius` wide at each point.
+ * `rings` are where a tabby's tail is striped.
+ *
+ * `edged` outlines it too, for one that lies across the cat's own body, which
+ * the outline pass leaves alone.
+ *
+ * Discs rather than the regular tail's square brush: these are drawn fatter and
+ * turn tighter, where a square's corners show. They slide along the left edge
+ * instead of crossing it, which would cut the tail off.
+ */
+function brushTail(
+	c: Canvas,
+	pal: Palette,
+	line: (t: number) => Point,
+	radius: (t: number) => number,
+	rings: number[],
+	edged = false,
+): void {
+	const tc = fur(pal, true);
+	const dab = (t: number, ch: Cell, extra = 0): void => {
+		const [x, y] = line(t);
+		const r = radius(t);
+		c.ellipse(Math.max(x, r + 1.5), y, r + extra, r + extra, ch);
+	};
+	const steps = 40;
+	if (edged) for (let i = 0; i <= steps; i++) dab(i / steps, "K", 1);
+	for (let i = 0; i <= steps; i++) {
+		const t = i / steps;
+		const striped =
+			pal.stripes && rings.some((ring) => Math.abs(t - ring) < 0.05);
+		dab(t, striped ? "D" : tc);
+	}
+}
+
+/** Turned towards straight up by `amount`, where a bigger tail has the room. */
+const raised = (angle: number, amount: number): number =>
+	angle + (90 - angle) * amount;
+
+const TAIL_PLANS: Record<
+	TailName,
+	(c: Canvas, pal: Palette, pose: TailPose) => void
+> = {
+	/** A stub, with a round end. */
+	bobtail: (c, pal, pose) =>
+		brushTail(c, pal, tailLine({ ...pose, curl: 0, length: 3 }), () => 1.6, []),
+	/** Half as long again, and thin. */
+	long: (c, pal, pose) =>
+		brushTail(
+			c,
+			pal,
+			tailLine({
+				...pose,
+				angle: raised(pose.angle, 0.35),
+				length: pose.length * 1.6,
+			}),
+			(t) => (t < 0.5 ? 1.5 : 1.1),
+			[0.35, 0.55, 0.75, 0.97],
+		),
+	/** A plume: narrow at the root, widest past the middle. */
+	fluffy: (c, pal, pose) =>
+		brushTail(
+			c,
+			pal,
+			tailLine({
+				...pose,
+				angle: raised(pose.angle, 0.3),
+				length: pose.length * 1.2,
+			}),
+			(t) => 1.4 + 2.0 * Math.sin(Math.PI * t ** 0.9),
+			[0.4, 0.65, 0.9],
+		),
+	/** Up, then round over the back in a ring. */
+	curled: (c, pal, pose) => {
+		const a = radians(pose.angle);
+		const r = 2.1;
+		const straight = pose.length * 0.68;
+		// On a whole pixel, so the ring is as round in one frame as the next.
+		const cx = Math.max(
+			5,
+			pyRound(pose.x + Math.cos(a) * straight + Math.sin(a) * r),
+		);
+		const cy = pyRound(pose.y - Math.sin(a) * straight + Math.cos(a) * r);
+		const ring = (turn: number): Point => [
+			cx + Math.cos(turn) * r,
+			cy - Math.sin(turn) * r,
+		];
+		const start = a + Math.PI / 2;
+		const [sx, sy] = ring(start);
+		brushTail(
+			c,
+			pal,
+			(t) => {
+				const s = t / 0.35;
+				return t < 0.35
+					? [pose.x + (sx - pose.x) * s, pose.y + (sy - pose.y) * s]
+					: ring(start - ((t - 0.35) / 0.65) * 2 * Math.PI);
+			},
+			(t) => (t < 0.35 ? 1.5 : 1.1),
+			[0.3, 0.55, 0.8],
+		);
+		c.put(cx, cy, "K");
+	},
+};
+
+/** How far round the front each tail reaches on a cat asleep, and how thick. */
+const WRAPPED_TAILS: Record<
+	Exclude<TailName, "bobtail">,
+	{ tip: Point; radius: (t: number) => number }
+> = {
+	long: { tip: [23, 30], radius: () => 1.3 },
+	fluffy: { tip: [17, 29], radius: (t) => 1.3 + 1.3 * Math.sin(Math.PI * t) },
+	curled: { tip: [13, 27], radius: () => 1.3 },
+};
 
 /** One leg from `top` down to `bottom`, optionally lifted and swung. */
 function drawLeg(
@@ -444,15 +576,14 @@ function drawQuadruped(c: Canvas, pal: Palette, p: Pose): void {
 	const ph = p.phase ?? 0.0;
 	const swing = p.swing ?? 0.0;
 
-	drawTail(
-		c,
-		pal,
-		cx - rx + 0.5,
-		cy - 1.5,
-		p.tailAngle ?? 118,
-		p.tailCurl ?? 1.0,
-		p.tailLen ?? 8,
-	);
+	drawTail(c, pal, {
+		x: cx - rx + 0.5,
+		y: cy - 1.5,
+		angle: p.tailAngle ?? 118,
+		curl: p.tailCurl ?? 1.0,
+		length: p.tailLen ?? 8,
+		tail: p.tail,
+	});
 
 	// Back legs first (far side), then front, so the near pair overlaps.
 	for (const [lx, off] of [
@@ -499,15 +630,14 @@ function drawSitting(c: Canvas, pal: Palette, p: Pose): void {
 	const floor = BASELINE + 0.5;
 
 	// Along the floor, then up at the tip: the negative curl sags the middle.
-	drawTail(
-		c,
-		pal,
-		rumpX - 3.0,
-		BASELINE - 1,
-		p.tailAngle ?? 146,
-		p.tailCurl ?? -0.9,
-		p.tailLen ?? 8,
-	);
+	drawTail(c, pal, {
+		x: rumpX - 3.0,
+		y: BASELINE - 1,
+		angle: p.tailAngle ?? 146,
+		curl: p.tailCurl ?? -0.9,
+		length: p.tailLen ?? 8,
+		tail: p.tail,
+	});
 
 	// Rump, then the back up to the shoulders. The rump's ellipse runs past the
 	// floor, so what is left of it ends in a flat base rather than a point.
@@ -557,7 +687,15 @@ function drawScratching(c: Canvas, pal: Palette, p: Pose): void {
 	const hx = 10.5;
 	const hy = 24.5;
 
-	drawTail(c, pal, hx - 2.5, hy + 2.0, 118 + reach * 12, 1.1, 7);
+	drawTail(c, pal, {
+		x: hx - 2.5,
+		y: hy + 2.0,
+		// Further out for the bigger tails, or the back hides them.
+		angle: 118 + reach * 12 + (p.tail ? 20 : 0),
+		curl: 1.1,
+		length: 7,
+		tail: p.tail,
+	});
 
 	// Hind legs planted on the ground
 	for (const lx of [8.5, 11.5]) drawLeg(c, pal, lx, hy + 2.0, BASELINE);
@@ -600,11 +738,37 @@ function drawSleeping(c: Canvas, pal: Palette, p: Pose): void {
 	const rx = 9.5;
 	const ry = 5.4 + breathe;
 
-	drawTail(c, pal, cx + rx - 2, cy + ry - 2, 340, 1.5, 11);
+	const { tail } = p;
+	if (!tail)
+		drawTail(c, pal, {
+			x: cx + rx - 2,
+			y: cy + ry - 2,
+			angle: 340,
+			curl: 1.5,
+			length: 11,
+			tail,
+		});
+	// Too short to reach round: it pokes out at the back.
+	else if (tail === "bobtail")
+		drawTail(c, pal, { x: 7.5, y: 26.5, angle: 165, curl: 0, length: 0, tail });
 
 	c.ellipse(cx, cy, rx, ry, fur(pal));
 	c.ellipse(cx, cy + ry * 0.5, rx * 0.85, ry * 0.5, "L");
 	applyBodyPattern(c, pal, cx, cy, rx, ry);
+
+	// The other tails come round from the back and lie along the floor. Only
+	// the body breathes; the tail stays put.
+	if (tail && tail !== "bobtail") {
+		const { tip, radius } = WRAPPED_TAILS[tail];
+		const along = (t: number): Point => {
+			const u = 1 - t;
+			return [
+				u * u * 6.5 + 2 * u * t * 9 + t * t * tip[0],
+				u * u * 26 + 2 * u * t * 33 + t * t * tip[1],
+			];
+		};
+		brushTail(c, pal, along, radius, [0.45, 0.65, 0.85], true);
+	}
 
 	// Head tucked down against the body
 	drawHead(c, pal, cx + 6.0, cy - 1.5, {
@@ -1129,6 +1293,23 @@ function main(): void {
 	const palettes = Object.keys(PALETTES).length;
 	console.log(`wrote ${total} frames for ${palettes} palettes into ${root}`);
 
+	let tailed = 0;
+	for (const tail of TAILS)
+		for (const [pattern, palette] of Object.entries(PATTERN_PALETTES)) {
+			const pal = PALETTES[palette] as Palette;
+			const dir = join(root, "tails", tail, pattern);
+			mkdirSync(dir, { recursive: true });
+			for (const [anim, [plan, frames]] of Object.entries(POSES)) {
+				frames.forEach((params, i) => {
+					const c = buildFrame(pal, plan, { ...params, tail });
+					checkFrame(c, `tails/${tail}/${pattern}/${anim}_${i}`);
+					writeFileSync(join(dir, `${anim}_${i}.svg`), toSvg(c, pal));
+					tailed += 1;
+				});
+			}
+		}
+	console.log(`wrote ${tailed} frames with other tails`);
+
 	let worn = 0;
 	for (const name of Object.keys(ACCESSORIES) as AccessoryName[]) {
 		const dir = join(root, "accessories", name);
@@ -1173,6 +1354,10 @@ function main(): void {
 		`  "accessories": [${Object.keys(ACCESSORIES)
 			.sort()
 			.map((a) => `"${a}"`)
+			.join(", ")}],\n` +
+		`  "tails": [${[...TAILS]
+			.sort()
+			.map((t) => `"${t}"`)
 			.join(", ")}],\n` +
 		'  "animations": {\n' +
 		`${anims.map(([a, [, fr]]) => `    "${a}": ${fr.length}`).join(",\n")}` +

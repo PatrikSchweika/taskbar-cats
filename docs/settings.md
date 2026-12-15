@@ -10,6 +10,7 @@ The names below are the ones on GNOME. On Windows a few are worded differently:
 | Cats | 3 | How many cats (1 to 8) |
 | Each cat: name | Cat N | Shown in the settings and on the cat's name tag |
 | Each cat: fur palette | Auto | This cat's fur colour. Auto takes its turn through every palette. Custom lets you pick the pattern and colours |
+| Each cat: tail | Regular | A regular tail, a bobtail, or a long, fluffy or curled one. Goes with any fur |
 | Each cat: accessory | None | A collar, a collar with a bell, or a bow tie, in any colour |
 | Each cat: size | Auto | This cat's size in pixels (16 to 128). Auto matches the dock icons |
 | Mouse attraction | 60 | How strongly cats chase the pointer. 0 turns it off |
