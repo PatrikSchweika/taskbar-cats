@@ -1,5 +1,5 @@
 import Clutter from "gi://Clutter";
-import type Gio from "gi://Gio";
+import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Shell from "gi://Shell";
@@ -71,6 +71,8 @@ const BAR_GAP = 8;
 
 export default class TaskbarCatsExtension extends Extension {
 	private _rt: Runtime | null = null;
+	/** Cancels the sprite load that {@link enable} starts. */
+	private _loading: Gio.Cancellable | null = null;
 	private _cfg: Settings = defaultSettings();
 	/** Set by the hotkey. Runtime only: a fresh enable always shows the cats. */
 	private _hidden = false;
@@ -87,7 +89,17 @@ export default class TaskbarCatsExtension extends Extension {
 	private _monitorsId = 0;
 
 	override enable(): void {
-		const sprites = new SpriteSet(this.path);
+		// Everything else waits for the sprites, so until they are loaded there
+		// is nothing for disable() to undo but the load itself.
+		const loading = new Gio.Cancellable();
+		this._loading = loading;
+		SpriteSet.load(this.path, loading, (sprites) => {
+			this._loading = null;
+			this._start(sprites);
+		});
+	}
+
+	private _start(sprites: SpriteSet): void {
 		const layer = new CatLayer();
 		const rt: Runtime = {
 			settings: this.getSettings(),
@@ -155,6 +167,9 @@ export default class TaskbarCatsExtension extends Extension {
 	}
 
 	override disable(): void {
+		this._loading?.cancel();
+		this._loading = null;
+
 		// Teardown runs step by step, each under its own guard. A throw in any
 		// one step must not leave the tick running or skip restoring the dock —
 		// those are the only two things that could outlive us.
@@ -370,16 +385,10 @@ export default class TaskbarCatsExtension extends Extension {
 			wanted = DROWSY_INTERVAL_MS;
 		}
 
-		// Changing the interval means swapping the source, so retire this one.
-		if (wanted !== this._intervalMs) {
-			this._intervalMs = wanted;
-			this._timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wanted, () =>
-				this._tick(),
-			);
-			GLib.Source.set_name_by_id(this._timeoutId, "[taskbar-cats] tick");
-			return GLib.SOURCE_REMOVE;
-		}
-		return GLib.SOURCE_CONTINUE;
+		if (wanted === this._intervalMs) return GLib.SOURCE_CONTINUE;
+		// Swaps in a new source, having removed the one this call came from.
+		this._setInterval(wanted);
+		return GLib.SOURCE_REMOVE;
 	}
 
 	// -- arrange mode -------------------------------------------------------

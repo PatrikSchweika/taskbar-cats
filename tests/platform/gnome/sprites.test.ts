@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { SpriteSet } from "../../../src/platform/gnome/sprites.ts";
+import { resetEnv, testEnv } from "../../support/gnome/env.ts";
+import Gio from "../../support/gnome/stubs/Gio.ts";
 
 const SRC = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -12,9 +14,33 @@ const SRC = join(
 	"src",
 );
 
+type Cancellable = Parameters<typeof SpriteSet.load>[1];
+
+/** Load to completion; null if the set never arrived. */
+function load(
+	path = SRC,
+	cancellable = new Gio.Cancellable(),
+): SpriteSet | null {
+	let loaded: SpriteSet | null = null;
+	SpriteSet.load(path, cancellable as unknown as Cancellable, (set) => {
+		loaded = set;
+	});
+	assert.equal(loaded, null, "must not read synchronously");
+	Gio.__finishReads();
+	return loaded;
+}
+
+function loadOrFail(): SpriteSet {
+	const set = load();
+	assert.ok(set, "sprites did not load");
+	return set;
+}
+
 describe("SpriteSet", () => {
+	beforeEach(() => resetEnv());
+
 	it("loads the generated manifest", () => {
-		const set = new SpriteSet(SRC);
+		const set = loadOrFail();
 		assert.ok(set.palettes.length >= 1);
 		assert.ok(set.palettes.includes("tabby-orange"));
 		for (const animation of [
@@ -30,7 +56,7 @@ describe("SpriteSet", () => {
 	});
 
 	it("hands out one icon per frame, pointing at the right file", () => {
-		const set = new SpriteSet(SRC);
+		const set = loadOrFail();
 		const frames = set.frames("tabby-orange", "walk");
 		assert.equal(frames.length, set.animations.walk);
 		const paths = frames.map((f) => (f as unknown as { path: string }).path);
@@ -39,7 +65,7 @@ describe("SpriteSet", () => {
 	});
 
 	it("hands out the prop frames too", () => {
-		const set = new SpriteSet(SRC);
+		const set = loadOrFail();
 		const bed = set.propFrames("bed");
 		assert.equal(bed.length, 1);
 		assert.ok(
@@ -50,19 +76,25 @@ describe("SpriteSet", () => {
 	});
 
 	it("falls back to idle for an animation it does not have", () => {
-		const set = new SpriteSet(SRC);
+		const set = loadOrFail();
 		const fallback = set.frames("tabby-orange", "moonwalk");
 		assert.deepEqual(fallback, set.frames("tabby-orange", "idle"));
 	});
 
 	it("returns nothing for a palette it does not have", () => {
-		assert.deepEqual(new SpriteSet(SRC).frames("chartreuse", "walk"), []);
+		assert.deepEqual(loadOrFail().frames("chartreuse", "walk"), []);
 	});
 
-	it("fails loudly when the assets are missing", () => {
-		assert.throws(
-			() => new SpriteSet("/nonexistent/path"),
-			/cannot read .*manifest\.json/,
-		);
+	it("logs an error when the assets are missing", () => {
+		assert.equal(load("/nonexistent/path"), null);
+		assert.equal(testEnv().loggedErrors.length, 1);
+		assert.match(testEnv().loggedErrors[0], /manifest\.json/);
+	});
+
+	it("stays silent when cancelled", () => {
+		const cancellable = new Gio.Cancellable();
+		cancellable.cancel();
+		assert.equal(load(SRC, cancellable), null);
+		assert.deepEqual(testEnv().loggedErrors, []);
 	});
 });
