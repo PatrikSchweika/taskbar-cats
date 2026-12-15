@@ -78,6 +78,35 @@ describe("heart art", () => {
 	});
 });
 
+describe("sitting art", () => {
+	it("rests on the floor from the rump to the front paws", () => {
+		// Regression: the rump stopped a pixel above the bottom row, so only the
+		// front paws touched down and the cat looked like it sat in air.
+		for (const [anim, [plan, frames]] of Object.entries(POSES)) {
+			if (plan !== "sit") continue;
+			frames.forEach((pose, i) => {
+				for (const [name, palette] of Object.entries(PALETTES)) {
+					const cat = buildFrame(palette, plan, pose);
+					const floor: string[] = cat.g.at(-1) ?? [];
+					const touching = floor.flatMap((cell, x) =>
+						cell === "." ? [] : [x],
+					);
+					const left = Math.min(...touching);
+					const right = Math.max(...touching);
+					const label = `${name}/${anim}_${i}`;
+					assert.ok(left <= 8, `${label}: rump off the floor`);
+					assert.ok(right >= 20, `${label}: front paws off the floor`);
+					assert.equal(
+						touching.length,
+						right - left + 1,
+						`${label}: a gap under the cat`,
+					);
+				}
+			});
+		}
+	});
+});
+
 describe("what the runtime relies on to dress a cat", () => {
 	it("labels every colour group with its cell role", () => {
 		const white = PALETTES.white;
