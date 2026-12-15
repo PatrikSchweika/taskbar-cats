@@ -485,32 +485,49 @@ function drawQuadruped(c: Canvas, pal: Palette, p: Pose): void {
 	);
 }
 
-/** Haunches down, front legs straight, tail curled up behind. */
+/**
+ * Sat on the ground: rump and folded hind leg flat on the floor, back rising
+ * to the shoulders, front legs straight, tail lying behind with its tip up.
+ *
+ * Everything that carries weight reaches the bottom row. Stopping even a pixel
+ * short leaves a strip of background under the cat, and it looks hung in air.
+ */
 function drawSitting(c: Canvas, pal: Palette, p: Pose): void {
 	const cx = 14.0;
 	const cy = 24.0;
-	const rx = 7.0;
-	const ry = 6.2;
+	const rumpX = cx - 2.0;
+	const floor = BASELINE + 0.5;
 
-	// Haunch, then chest rising to the shoulders
-	c.ellipse(cx - 2.5, cy + 1.0, 5.4, 5.0, fur(pal));
-	c.ellipse(cx + 2.0, cy - 1.0, rx * 0.8, ry, fur(pal));
-	c.ellipse(cx + 4.0, cy + 1.5, 3.4, 4.4, "L");
-	applyBodyPattern(c, pal, cx, cy, rx, ry);
-
-	// Tail drawn AFTER the haunch, or the haunch buries it.
+	// Along the floor, then up at the tip: the negative curl sags the middle.
 	drawTail(
 		c,
 		pal,
-		cx - rx + 1,
-		BASELINE - 4,
-		p.tailAngle ?? 138,
-		p.tailCurl ?? 1.2,
+		rumpX - 3.0,
+		BASELINE - 1,
+		p.tailAngle ?? 146,
+		p.tailCurl ?? -0.9,
 		p.tailLen ?? 8,
 	);
 
-	// Front legs straight down to the floor
-	for (const lx of [17.5, 20.0]) drawLeg(c, pal, lx, cy + 0.5, BASELINE);
+	// Rump, then the back up to the shoulders. The rump's ellipse runs past the
+	// floor, so what is left of it ends in a flat base rather than a point.
+	c.ellipse(rumpX, floor - 4.0, 5.6, 5.6, fur(pal));
+	c.ellipse(cx + 1.0, cy - 0.5, 5.0, 6.2, fur(pal));
+	c.ellipse(cx + 3.5, cy - 2.5, 4.0, 5.5, fur(pal));
+	c.ellipse(cx + 5.5, cy - 0.5, 2.4, 4.0, "L");
+	applyBodyPattern(c, pal, cx - 0.2, cy - 2.0, 7.15, 5.6);
+
+	// Front legs straight down to the floor, far one first. On whole columns, so
+	// each is an even three wide, with a line keeping them apart.
+	for (const lx of [21, 18]) drawLeg(c, pal, lx, cy + 2.0, BASELINE);
+	c.rect(20, BASELINE - 3, 1, 4, "K");
+
+	// The near hind leg, folded. The same ellipse again a pixel down and back
+	// leaves an even line along the top and front of the thigh.
+	c.ellipse(rumpX, floor - 3.5, 4.6, 4.6, "K");
+	c.ellipse(rumpX - 1.0, floor - 2.5, 4.6, 4.6, fur(pal));
+	c.rect(rumpX, BASELINE - 1, 4, 2, pal.points ? "D" : "L");
+	c.rect(rumpX + 4, BASELINE - 1, 1, 2, "K");
 
 	drawHead(c, pal, cx + 7.0 + (p.headDx ?? 0.0), cy - 8.0 + (p.headDy ?? 0.0), {
 		lookUp: p.lookUp ?? 0.0,
@@ -666,16 +683,16 @@ export const POSES: Record<string, [PlanName, Pose[]]> = {
 	sit: [
 		"sit",
 		[
-			{ tailAngle: 124, tailCurl: 1.2, earPerk: 0.8 },
-			{ tailAngle: 116, tailCurl: 1.4, earPerk: 0.8, headDy: 0.6 },
+			{ tailAngle: 150, tailCurl: -0.9, earPerk: 0.8 },
+			{ tailAngle: 138, tailCurl: -1.0, earPerk: 0.8, headDy: 0.6 },
 		],
 	],
 	alert: [
 		"sit",
 		[
 			{
-				tailAngle: 128,
-				tailCurl: 0.9,
+				tailAngle: 134,
+				tailCurl: -1.0,
 				earPerk: 1.0,
 				lookUp: 1.0,
 				headDy: -1.2,
@@ -721,12 +738,12 @@ export const POSES: Record<string, [PlanName, Pose[]]> = {
 	purr: [
 		"sit",
 		[
-			{ eye: "closed", earPerk: 0.5, tailAngle: 120, tailCurl: 1.3, heart: 0 },
+			{ eye: "closed", earPerk: 0.5, tailAngle: 150, tailCurl: -0.9, heart: 0 },
 			{
 				eye: "closed",
 				earPerk: 0.5,
-				tailAngle: 114,
-				tailCurl: 1.4,
+				tailAngle: 138,
+				tailCurl: -1.0,
 				headDy: 0.4,
 				heart: 1,
 			},
@@ -742,7 +759,7 @@ export const POSES: Record<string, [PlanName, Pose[]]> = {
 				headDy: 2.2,
 				lookUp: -0.6,
 				earPerk: 0.4,
-				tailAngle: 124,
+				tailAngle: 150,
 			},
 			{
 				eye: "closed",
@@ -750,7 +767,7 @@ export const POSES: Record<string, [PlanName, Pose[]]> = {
 				headDy: 2.8,
 				lookUp: -0.8,
 				earPerk: 0.4,
-				tailAngle: 118,
+				tailAngle: 140,
 			},
 		],
 	],
