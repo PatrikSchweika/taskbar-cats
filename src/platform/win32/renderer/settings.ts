@@ -284,6 +284,16 @@ async function main(): Promise<void> {
 		const wrapper = row(label.title, label.hint, input);
 		if (unsupported) wrapper.classList.add("disabled");
 		form.appendChild(wrapper);
+
+		// No Christmas, no snow: the switch would do nothing.
+		if (name === "snow") {
+			const syncSnow = (choice: SeasonChoice): void => {
+				input.disabled = choice === "off";
+				wrapper.classList.toggle("disabled", input.disabled);
+			};
+			syncSnow(current.season);
+			sync.push((settings) => syncSnow(settings.season));
+		}
 	}
 
 	// -- each cat ----------------------------------------------------------

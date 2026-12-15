@@ -7,14 +7,14 @@ import type { FlakeView } from "../../../core/types.js";
 export class DomFlakeView implements FlakeView {
 	readonly element: HTMLElement;
 
-	/** Put behind everything on the stage, so it falls behind the cats. */
+	/** @param parent the layer behind the stage, so it falls behind the cats. */
 	constructor(parent: HTMLElement, size: number) {
 		const element = document.createElement("div");
 		element.className = "flake";
 		element.style.width = `${size}px`;
 		element.style.height = `${size}px`;
 		element.style.opacity = "0";
-		parent.insertBefore(element, parent.firstChild);
+		parent.appendChild(element);
 		this.element = element;
 	}
 

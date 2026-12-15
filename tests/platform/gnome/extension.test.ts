@@ -373,10 +373,16 @@ describe("TaskbarCatsExtension", () => {
 	});
 
 	describe("snow", () => {
+		/** Everything on the overlay at any depth, in painting order. */
+		const painted = (): FakeActor[] => {
+			const walk = (a: FakeActor): FakeActor[] => [
+				a,
+				...a.get_children().flatMap(walk),
+			];
+			return layerChildren().flatMap(walk);
+		};
 		const flakes = () =>
-			layerChildren().filter((c) =>
-				c.has_style_class_name("taskbar-cats-flake"),
-			);
+			painted().filter((c) => c.has_style_class_name("taskbar-cats-flake"));
 
 		it("falls behind the cats and never takes the mouse", () => {
 			const { ext } = enableExtension({ season: "christmas" });
@@ -384,10 +390,25 @@ describe("TaskbarCatsExtension", () => {
 			assert.ok(flakes().length > 0);
 			assert.deepEqual(reactiveActors(), []);
 			assert.deepEqual(tracked(), []);
-			const children = layerChildren();
-			const highest = Math.max(...flakes().map((f) => children.indexOf(f)));
-			const lowest = Math.min(...catActors().map((c) => children.indexOf(c)));
+			const order = painted();
+			const highest = Math.max(...flakes().map((f) => order.indexOf(f)));
+			const lowest = Math.min(...catActors().map((c) => order.indexOf(c)));
 			assert.ok(highest < lowest);
+			ext.disable();
+		});
+
+		it("falls behind furniture put out while it is snowing", () => {
+			const { ext, settings } = enableExtension({ season: "christmas" });
+			tick(60);
+			settings.__change("bed-count", 2);
+			tick(2);
+			const order = painted();
+			const beds = propActors().map((b) => order.indexOf(b));
+			assert.equal(beds.length, 2);
+			const highest = Math.max(...flakes().map((f) => order.indexOf(f)));
+			assert.ok(highest < Math.min(...beds));
+			const lowestCat = Math.min(...catActors().map((c) => order.indexOf(c)));
+			assert.ok(Math.max(...beds) < lowestCat);
 			ext.disable();
 		});
 

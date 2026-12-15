@@ -10,8 +10,8 @@ import type { LookIO } from "../../core/wardrobe.js";
  * Composed frames go to files because St only renders an SVG at the size it is
  * shown when the icon is a file; handed the same SVG from memory it scales up a
  * 32px bitmap, and pixel art turns to mush. They live in the user's runtime
- * directory: private, in memory, and emptied at logout, so nothing piles up as
- * the user tries colours on.
+ * directory: private, in memory, and emptied at logout. A look taken off stays
+ * there until then, a few hundred kilobytes for each colour tried on.
  *
  * @param root the directory holding the committed sprites.
  * @param cancellable stops everything still in flight.
@@ -24,13 +24,19 @@ export function lookFiles(
 		GLib.get_user_runtime_dir(),
 		"taskbar-cats",
 	]);
-	/** One attempt per directory, shared by every frame that goes in it. */
-	const made = new Map<string, Promise<void>>();
+	/**
+	 * Directories being made now, shared by the frames waiting for them. Not
+	 * remembered afterwards: one that failed, or was cleared away since, has to
+	 * be made again for the next look.
+	 */
+	const making = new Map<string, Promise<void>>();
 	const ensureDirectory = (path: string): Promise<void> => {
-		let pending = made.get(path);
+		let pending = making.get(path);
 		if (!pending) {
-			pending = makeDirectory(path, cancellable);
-			made.set(path, pending);
+			pending = makeDirectory(path, cancellable).finally(() =>
+				making.delete(path),
+			);
+			making.set(path, pending);
 		}
 		return pending;
 	};

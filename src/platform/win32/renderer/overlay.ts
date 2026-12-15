@@ -45,13 +45,14 @@ const MIN_DT = 0.001;
 const BAR_GAP = 8;
 
 async function main(): Promise<void> {
+	const snow = document.getElementById("snow");
 	const stage = document.getElementById("stage");
 	const tags = document.getElementById("tags");
 	const bar = document.getElementById("arrange-bar");
 	const hint = document.getElementById("arrange-hint");
 	const reset = document.getElementById("arrange-reset");
 	const done = document.getElementById("arrange-done");
-	if (!stage || !tags || !bar || !hint || !reset || !done)
+	if (!snow || !stage || !tags || !bar || !hint || !reset || !done)
 		throw new Error("taskbar-cats: the overlay markup is missing");
 
 	const sprites = await WebSpriteSet.load(await cats.manifest());
@@ -67,7 +68,7 @@ async function main(): Promise<void> {
 		},
 		createToyView: () => new DomCatView(stage, { behind: true }),
 		createLabelView: () => new DomLabelView(tags),
-		createFlakeView: (size) => new DomFlakeView(stage, size),
+		createFlakeView: (size) => new DomFlakeView(snow, size),
 	});
 	const pointer = new PointerTracker();
 
@@ -91,6 +92,7 @@ async function main(): Promise<void> {
 	cats.onLayout((next) => {
 		layout = next;
 		stage.style.visibility = next ? "visible" : "hidden";
+		snow.style.visibility = stage.style.visibility;
 		dirty = true;
 	});
 

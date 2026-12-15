@@ -29,6 +29,13 @@
 				inset: 0;
 			}
 
+			/* Snow: behind the cats and furniture, never catching the pointer. */
+			#snow {
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+			}
+
 			/* Name tags: above the cats, never catching the pointer. */
 			#tags {
 				position: absolute;
@@ -138,6 +145,7 @@
 		</style>
 	</head>
 	<body>
+		<div id="snow"></div>
 		<div id="stage"></div>
 		<div id="tags"></div>
 		<div id="arrange-bar" hidden>
