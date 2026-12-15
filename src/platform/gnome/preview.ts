@@ -39,13 +39,23 @@ export class SpritePreview {
 	readonly widget: Gtk.Picture;
 	private readonly _root: string;
 	private readonly _manifest: SpriteManifest;
+	private readonly _still: boolean;
 	private _look = "";
 	private _frames: Gdk.Texture[] = [];
 	private _index = 0;
 	private _timer = 0;
 
-	/** @param spriteRoot the directory holding the committed sprites */
-	constructor(spriteRoot: string, manifest: SpriteManifest, size = 48) {
+	/**
+	 * @param spriteRoot the directory holding the committed sprites
+	 * @param still show one frame and never move
+	 */
+	constructor(
+		spriteRoot: string,
+		manifest: SpriteManifest,
+		size = 48,
+		still = false,
+	) {
+		this._still = still;
 		this._root = spriteRoot;
 		this._manifest = manifest;
 		this.widget = new Gtk.Picture({
@@ -68,7 +78,8 @@ export class SpritePreview {
 		this._look = look.key;
 		this._index = 0;
 		const { name, count } = previewAnimation(this._manifest);
-		this._frames = Array.from({ length: count }, (_, frame) => frame).flatMap(
+		const shown = this._still ? 1 : count;
+		this._frames = Array.from({ length: shown }, (_, frame) => frame).flatMap(
 			(frame) => {
 				try {
 					const { base, layers } = lookPaths(look, name, frame);

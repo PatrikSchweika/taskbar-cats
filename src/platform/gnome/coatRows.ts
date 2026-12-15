@@ -2,14 +2,8 @@ import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
 import Gtk from "gi://Gtk";
 
+import { PATTERN_LABELS } from "../../core/catText.js";
 import { type Coat, PATTERNS } from "../../core/coat.js";
-
-const PATTERN_LABELS: Record<Coat["pattern"], string> = {
-	plain: "Plain",
-	stripes: "Stripes",
-	points: "Points (siamese)",
-	patches: "Patches (calico)",
-};
 
 /** A colour button holding `#rrggbb`. */
 export class ColourButton {

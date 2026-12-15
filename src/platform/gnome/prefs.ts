@@ -21,6 +21,8 @@ import {
 	parseAccelerator,
 } from "../../core/hotkey.js";
 import { currentSeason, SEASON_NAMES, SEASONS } from "../../core/season.js";
+import { CatList } from "./catList.js";
+import { loadManifest, SpritePreview } from "./preview.js";
 
 const seasonLabel = (choice: SeasonChoice): string => {
 	if (choice === "auto") return "Automatic";
@@ -94,6 +96,13 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			icon_name: "preferences-desktop-symbolic",
 		});
 		window.add(page);
+
+		const manifest = loadManifest(this.path);
+		const sprites = GLib.build_filenamev([this.path, "assets", "cats"]);
+		const cats = new CatList(window, settings, (size, still) =>
+			manifest ? new SpritePreview(sprites, manifest, size, still) : null,
+		);
+		page.add(cats.group);
 
 		page.add(this._seasonsGroup(settings));
 
@@ -294,10 +303,10 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			),
 		);
 
-		// -- Rendering ------------------------------------------------------
-		const rendering = new Adw.PreferencesGroup({ title: "Rendering" });
-		page.add(rendering);
-		rendering.add(
+		// -- Technical ------------------------------------------------------
+		const technical = new Adw.PreferencesGroup({ title: "Technical" });
+		page.add(technical);
+		technical.add(
 			spinRow(
 				settings,
 				"animation-fps",
