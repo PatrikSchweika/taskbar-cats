@@ -68,7 +68,7 @@ async function main(): Promise<void> {
 		},
 		createToyView: () => new DomCatView(stage, { behind: true }),
 		createLabelView: () => new DomLabelView(tags),
-		createFlakeView: (size) => new DomFlakeView(snow, size),
+		createFlakeView: (look) => new DomFlakeView(snow, look),
 	});
 	const pointer = new PointerTracker();
 

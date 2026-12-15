@@ -59,6 +59,8 @@ const DEFAULTS: Record<string, unknown> = {
 	season: "off",
 	"christmas-hats": true,
 	"christmas-snow": true,
+	"new-year-hats": true,
+	"new-year-confetti": true,
 };
 
 interface Harness {
@@ -369,6 +371,23 @@ describe("TaskbarCatsExtension", () => {
 			ext.disable();
 		});
 
+		it("swaps the hats, live, when the season is changed", async () => {
+			const { ext, settings } = enableExtension({
+				"cat-count": 1,
+				season: "christmas",
+			});
+			settings.__change("season", "new-year");
+			await __finishIO();
+			tick(60);
+			const shown = () =>
+				(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path;
+			assert.match(shown(), /\+party-hat\//);
+			settings.__change("new-year-hats", false);
+			tick(10);
+			assert.doesNotMatch(shown(), /party-hat/);
+			ext.disable();
+		});
+
 		it("gives up on a look quietly when it is disabled meanwhile", async () => {
 			const { ext } = enableExtension({ season: "christmas" });
 			ext.disable();
@@ -454,6 +473,24 @@ describe("TaskbarCatsExtension", () => {
 			tick(60);
 			assert.ok(flakes().length > 0);
 			assert.ok(flakes().every((f) => !f.reactive));
+			ext.disable();
+		});
+
+		it("is confetti in many colours at New Year, until switched off", () => {
+			const { ext, settings } = enableExtension({ season: "new-year" });
+			tick(60);
+			const styles = flakes().map((f) => f.style);
+			for (const style of styles)
+				assert.match(
+					style,
+					/^width: \d+px; height: \d+px; background-color: #[0-9a-f]{6};$/,
+				);
+			const colours = styles.map((s) => s.slice(s.indexOf("#")));
+			assert.ok(new Set(colours).size > 2);
+			assert.deepEqual(reactiveActors(), []);
+			settings.__change("new-year-confetti", false);
+			tick(600);
+			assert.equal(flakes().length, 0);
 			ext.disable();
 		});
 

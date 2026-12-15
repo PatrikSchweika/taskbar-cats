@@ -10,7 +10,7 @@
  * The props — a bed, a scratching post and the mouse — are drawn on the same
  * grid with the same tools, so they scale with the cats and share the outline.
  *
- * Accessories — collars, a bow tie, a Santa hat — are drawn on their own
+ * Accessories — collars, a bow tie, the season's hats — are drawn on their own
  * transparent canvas, placed by where each pose puts the cat's head. The
  * runtime (src/core/looks.ts) lays them over a coat, so one set of frames fits
  * every cat.
@@ -962,11 +962,26 @@ const drawSantaHat: AccessoryPlan = (a, _cat, { x, y, r }) => {
 	a.outline("K");
 };
 
+/** A striped party hat: a small cone standing between the ears. */
+const drawPartyHat: AccessoryPlan = (a, _cat, { x, y, r }) => {
+	stamp(a, pyRound(x) - 3, pyRound(y - r * 0.78) - 5, [
+		"...L...",
+		"...B...",
+		"..BBB..",
+		"..LLL..",
+		".BBBBB.",
+		".LLLLL.",
+		"BBBBBBB",
+	]);
+	a.outline("K");
+};
+
 export const ACCESSORIES = {
 	collar: drawCollar,
 	bell: drawBell,
 	bow: drawBow,
 	"santa-hat": drawSantaHat,
+	"party-hat": drawPartyHat,
 } as const satisfies Record<string, AccessoryPlan>;
 export type AccessoryName = keyof typeof ACCESSORIES;
 
@@ -979,6 +994,11 @@ const ACCESSORY_PALETTES: Record<AccessoryName, Palette> = {
 		...accessoryPalette("#d22f2f"),
 		K: "#5e1616",
 		W: "#fbfbfb",
+	},
+	"party-hat": {
+		...accessoryPalette("#7a4fe0"),
+		K: "#2f1c66",
+		L: "#ffd34d",
 	},
 };
 

@@ -21,7 +21,7 @@ import {
 	type Pattern,
 	parseCoat,
 } from "./coat.js";
-import { CUSTOM_PALETTE, type Settings } from "./config.js";
+import { type BOOL_SETTINGS, CUSTOM_PALETTE, type Settings } from "./config.js";
 import type { Season } from "./season.js";
 import { accessoryPath, framePath } from "./sprites.js";
 
@@ -29,8 +29,17 @@ import { accessoryPath, framePath } from "./sprites.js";
 export const ACCESSORIES = ["collar", "bell", "bow"] as const;
 export type AccessoryName = (typeof ACCESSORIES)[number];
 
-/** Worn by every cat at Christmas; not something to pick. */
-export const SANTA_HAT = "santa-hat";
+/** Worn by every cat in season, each with its switch; not something to pick. */
+export const SEASON_HATS = {
+	christmas: { name: "santa-hat", setting: "christmasHats" },
+	"new-year": { name: "party-hat", setting: "newYearHats" },
+} as const satisfies Record<
+	Season,
+	{ name: string; setting: keyof typeof BOOL_SETTINGS }
+>;
+
+/** The switches {@link resolveCatLook} reads. */
+type HatSetting = (typeof SEASON_HATS)[Season]["setting"];
 
 export interface Accessory {
 	name: AccessoryName;
@@ -118,7 +127,7 @@ function customCoat(
 export function resolveCatLook(
 	settings: Pick<
 		Settings,
-		"catPalettes" | "catCoats" | "catAccessories" | "christmasHats"
+		"catPalettes" | "catCoats" | "catAccessories" | HatSetting
 	>,
 	index: number,
 	available: readonly string[],
@@ -147,9 +156,10 @@ export function resolveCatLook(
 			colours: accessoryPalette(accessory.colour),
 		});
 	}
-	if (season === "christmas" && settings.christmasHats) {
-		look.key += `+${SANTA_HAT}`;
-		look.layers.push({ name: SANTA_HAT, colours: null });
+	const hat = season && SEASON_HATS[season];
+	if (hat && settings[hat.setting]) {
+		look.key += `+${hat.name}`;
+		look.layers.push({ name: hat.name, colours: null });
 	}
 	return look;
 }

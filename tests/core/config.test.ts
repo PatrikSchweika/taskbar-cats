@@ -347,6 +347,21 @@ describe("season", () => {
 		for (const junk of ["easter", "toString", 3, null, ["off"]])
 			assert.equal(normalizeSettings({ season: junk }).season, "auto");
 	});
+	it("has the hats and the confetti on at New Year until told otherwise", () => {
+		const { newYearHats, newYearConfetti } = defaultSettings();
+		assert.deepEqual([newYearHats, newYearConfetti], [true, true]);
+	});
+	it("keeps New Year and its switches through storage", () => {
+		const original = normalizeSettings({
+			season: "new-year",
+			"new-year-hats": false,
+			"new-year-confetti": false,
+		});
+		assert.equal(original.season, "new-year");
+		assert.equal(original.newYearHats, false);
+		assert.equal(original.newYearConfetti, false);
+		assert.deepEqual(normalizeSettings(toStorage(original)), original);
+	});
 	it("round-trips through storage with the per-cat coats and accessories", () => {
 		const original = normalizeSettings({
 			season: "christmas",

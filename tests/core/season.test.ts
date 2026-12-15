@@ -8,12 +8,14 @@ const on = (month: number, day: number, hour = 12) =>
 	new Date(2026, month - 1, day, hour);
 
 describe("currentSeason", () => {
-	it("is Christmas from 1 December to 6 January, both included", () => {
+	it("is Christmas from 1 December to 6 January, but for New Year", () => {
 		for (const [date, season] of [
 			[on(11, 30, 23), null],
 			[on(12, 1, 0), "christmas"],
-			[on(12, 31), "christmas"],
-			[on(1, 1), "christmas"],
+			[on(12, 30, 23), "christmas"],
+			[on(12, 31, 0), "new-year"],
+			[on(1, 1, 23), "new-year"],
+			[on(1, 2, 0), "christmas"],
 			[on(1, 6, 23), "christmas"],
 			[on(1, 7, 0), null],
 			[on(7, 1), null],
@@ -23,7 +25,10 @@ describe("currentSeason", () => {
 
 	it("does as it is told whatever the date", () => {
 		assert.equal(currentSeason("christmas", on(7, 1)), "christmas");
+		assert.equal(currentSeason("christmas", on(12, 31)), "christmas");
+		assert.equal(currentSeason("new-year", on(12, 25)), "new-year");
 		assert.equal(currentSeason("off", on(12, 25)), null);
+		assert.equal(currentSeason("off", on(12, 31)), null);
 	});
 });
 

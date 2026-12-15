@@ -1,9 +1,9 @@
 import St from "gi://St";
 
-import type { FlakeView } from "../../core/types.js";
+import type { FlakeLook, FlakeView } from "../../core/types.js";
 
 /**
- * A snowflake: a plain square, coloured by the stylesheet.
+ * A snowflake or a piece of confetti: a plain rectangle.
  *
  * Moved by translation rather than position. A new position makes Clutter lay
  * the overlay out again; a translation only redraws, which matters with dozens
@@ -12,11 +12,11 @@ import type { FlakeView } from "../../core/types.js";
 export class GnomeFlakeView implements FlakeView {
 	readonly actor: St.Widget;
 
-	/** @param size in logical pixels; St scales CSS lengths for HiDPI. */
-	constructor(size: number) {
+	/** Sizes are in logical pixels; St scales CSS lengths for HiDPI. */
+	constructor({ width, height, colour }: FlakeLook) {
 		this.actor = new St.Widget({
 			style_class: "taskbar-cats-flake",
-			style: `width: ${size}px; height: ${size}px;`,
+			style: `width: ${width}px; height: ${height}px; background-color: ${colour};`,
 			reactive: false, // never intercept clicks meant for the dock
 			can_focus: false,
 			track_hover: false,

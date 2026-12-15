@@ -5,6 +5,7 @@ export type SignalHandler = (...args: unknown[]) => unknown;
 export class FakeActor {
 	name = "";
 	style_class = "";
+	style = "";
 	visible = true;
 	mapped = true;
 	opacity = 255;

@@ -10,7 +10,8 @@ pointer back and forth over a cat and it purrs. Now and then a mouse runs
 across the screen and every cat goes after it.
 
 Each cat can have fur in your own colours, and wear a collar, a bell or a bow
-tie. At Christmas the cats put on Santa hats and it snows along the dock.
+tie. At Christmas the cats put on Santa hats and it snows along the dock. At New
+Year they wear party hats under falling confetti.
 
 It runs on two platforms:
 
@@ -91,6 +92,8 @@ All settings apply at once. No restart is needed.
 | Season | Automatic | The season the cats dress up for. Automatic follows the calendar. Pick a season to keep it on all year, or turn it off |
 | Christmas: Santa hats | on | Every cat wears a Santa hat |
 | Christmas: snow | on | Snow falls along the bottom of the screen, no higher than the dock or taskbar. It stops while the cats sleep. With a dock on the side of the screen it falls on the dock alone. On Windows it needs the taskbar at the bottom of the screen |
+| New Year: party hats | on | Every cat wears a party hat |
+| New Year: confetti | on | Coloured confetti falls where the snow does, under the same rules |
 | Animation frame rate | 12 | Sprite frames per second |
 
 The settings show a small animated preview of what each cat will wear.
@@ -107,8 +110,11 @@ time.
 ### Seasons
 
 The cats dress up for the time of year. Each season has its own settings, which
-show while that season is active. There is one so far: Christmas, from 1 December
-to 6 January, with Santa hats and snow.
+show while that season is active:
+
+- **Christmas**, from 1 December to 6 January, with Santa hats and snow. It makes
+  way for New Year in between.
+- **New Year**, on 31 December and 1 January, with party hats and confetti.
 
 ### Petting
 

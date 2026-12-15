@@ -14,6 +14,7 @@ import {
 import { AUTO_POSITION } from "../../src/core/config.ts";
 import { resolveCatPalette } from "../../src/core/looks.ts";
 import { BOWL_PORTIONS } from "../../src/core/props.ts";
+import { SNOW } from "../../src/core/snow.ts";
 import {
 	type FakeCatView,
 	fakeHost,
@@ -1624,6 +1625,89 @@ describe("Christmas", () => {
 		const settings = makeSettings({ count: 1 });
 		colony.sync(settings, [], makeBounds());
 		tick(colony, settings, 2);
+		colony.destroy();
+		assert.ok(host.flakes.length > 0);
+		assert.ok(host.flakes.every((f) => f.destroyed));
+	});
+});
+
+describe("New Year", () => {
+	const EVE = new Date(2026, 11, 31, 20);
+	const start = (over = {}, date = EVE) => {
+		const host = fakeHost();
+		host.date = date;
+		const colony = new Colony(host);
+		const settings = makeSettings({ count: 1, ...over });
+		colony.sync(settings, [], makeBounds());
+		const tick = (seconds: number, idleTime = 0) => {
+			const world = makeWorld({ pointer: { x: -5000, y: -5000, idleTime } });
+			for (let t = 0; t < seconds; t += 0.1)
+				colony.update(0.1, world, settings);
+		};
+		/** The colours in the air right now. */
+		const colours = () =>
+			new Set(
+				host.flakes.filter((f) => !f.destroyed).map((f) => f.look.colour),
+			);
+		return { host, colony, settings, tick, colours };
+	};
+	const look = (colony: Colony) => colony.cats[0]?.look;
+
+	it("puts party hats on and throws confetti, not snow", () => {
+		const { colony, tick, colours } = start();
+		tick(5);
+		assert.equal(look(colony), "tabby-orange+party-hat");
+		assert.ok(colours().size > 2);
+		assert.equal(colours().has(SNOW.colours[0] as string), false);
+	});
+
+	it("takes over from Christmas at midnight, and hands back after", () => {
+		const { host, colony, tick, colours } = start(
+			{},
+			new Date(2026, 11, 30, 23, 59),
+		);
+		tick(5);
+		assert.deepEqual([...colours()], SNOW.colours);
+		host.date = new Date(2026, 11, 31);
+		tick(75);
+		assert.equal(look(colony), "tabby-orange+party-hat");
+		assert.ok(colours().size > 2);
+		assert.equal(colours().has(SNOW.colours[0] as string), false);
+		host.date = new Date(2027, 0, 2);
+		tick(75);
+		assert.equal(look(colony), "tabby-orange+santa-hat");
+		assert.deepEqual([...colours()], SNOW.colours);
+	});
+
+	it("has a switch for the hats and one for the confetti", () => {
+		const bare = start({ newYearHats: false });
+		bare.tick(5);
+		assert.equal(look(bare.colony), "tabby-orange");
+		assert.ok(bare.colours().size > 2);
+		const clear = start({ newYearConfetti: false });
+		clear.tick(5);
+		assert.equal(look(clear.colony), "tabby-orange+party-hat");
+		assert.equal(clear.host.flakes.length, 0);
+	});
+
+	it("clears the air over sleeping cats, and only then goes quiet", () => {
+		const { host, colony, settings, tick, colours } = start({
+			mouseInterval: 0,
+		});
+		tick(5);
+		let quietEarly = false;
+		for (let t = 0; t < 60 && !colony.allAsleep(settings); t += 0.1) {
+			tick(0.1, 100);
+			if (colours().size && colony.allAsleep(settings)) quietEarly = true;
+		}
+		assert.equal(quietEarly, false);
+		assert.equal(colony.allAsleep(settings), true);
+		assert.ok(host.flakes.every((f) => f.destroyed));
+	});
+
+	it("takes the confetti down with the colony", () => {
+		const { host, colony, tick } = start();
+		tick(2);
 		colony.destroy();
 		assert.ok(host.flakes.length > 0);
 		assert.ok(host.flakes.every((f) => f.destroyed));

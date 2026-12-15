@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { Palette } from "../../src/core/coat.ts";
 import {
 	buildAccessoryFrame,
 	buildFrame,
@@ -109,5 +110,29 @@ describe("what the runtime relies on to dress a cat", () => {
 					assert.ok(painted > 6, `${name}/${anim}_${i}: no collar to see`);
 				}
 			});
+	});
+
+	it("stands a whole party hat on the head in every pose", () => {
+		const shapes = new Set<string>();
+		for (const [anim, [plan, frames]] of Object.entries(POSES))
+			frames.forEach((pose, i) => {
+				const hat = buildAccessoryFrame("party-hat", plan, pose);
+				const cat = buildFrame(PALETTES.black as Palette, plan, pose);
+				const cells = hat.g.flatMap((row, y) =>
+					row.flatMap((cell, x) => (cell === "." ? [] : [{ x, y, cell }])),
+				);
+				const left = Math.min(...cells.map((c) => c.x));
+				const top = Math.min(...cells.map((c) => c.y));
+				const brim = Math.max(...cells.map((c) => c.y));
+				shapes.add(
+					cells.map((c) => `${c.x - left},${c.y - top}${c.cell}`).join(" "),
+				);
+				assert.ok(
+					cells.some((c) => c.y === brim && cat.get(c.x, c.y) !== "."),
+					`${anim}_${i}: floating`,
+				);
+			});
+		// Clipped at the edge of one frame, it would have a shape of its own.
+		assert.equal(shapes.size, 1);
 	});
 });

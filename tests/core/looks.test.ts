@@ -93,9 +93,26 @@ describe("resolveCatLook", () => {
 		assert.equal(worn.layers[1]?.colours, null, "the hat stays red");
 	});
 
+	it("puts a party hat on instead at New Year", () => {
+		const worn = look({ catAccessories: ["bow #00ff00"] }, "new-year");
+		assert.deepEqual(
+			worn.layers.map((l) => l.name),
+			["bow", "party-hat"],
+		);
+		assert.equal(worn.layers[1]?.colours, null, "in its own colours");
+	});
+
 	it("leaves the hat off when that is switched off", () => {
-		const off = look({ christmasHats: false }, "christmas");
-		assert.equal(isStock(off), true);
+		for (const [over, season] of [
+			[{ christmasHats: false }, "christmas"],
+			[{ newYearHats: false }, "new-year"],
+		] as const)
+			assert.equal(isStock(look(over, season)), true, season);
+	});
+
+	it("keeps each season's hat to its own switch", () => {
+		assert.equal(isStock(look({ newYearHats: false }, "christmas")), false);
+		assert.equal(isStock(look({ christmasHats: false }, "new-year")), false);
 	});
 
 	it("drops an accessory that does not parse", () => {
@@ -103,8 +120,9 @@ describe("resolveCatLook", () => {
 			assert.equal(isStock(look({ catAccessories: [junk] })), true, junk);
 	});
 
-	it("never offers the hat as an accessory", () => {
+	it("never offers a season's hat as an accessory", () => {
 		assert.equal(parseAccessory("santa-hat #00ff00"), null);
+		assert.equal(parseAccessory("party-hat #00ff00"), null);
 	});
 
 	it("gives looks that differ different keys, safe to use as file names", () => {
@@ -112,6 +130,7 @@ describe("resolveCatLook", () => {
 		const all = [
 			look(),
 			look({}, "christmas"),
+			look({}, "new-year"),
 			look({ catAccessories: ["collar #00ff00"] }),
 			look({ catAccessories: ["collar #00ff01"] }),
 			look({ catAccessories: ["bow #00ff00"] }),
