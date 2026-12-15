@@ -9,6 +9,9 @@ eat from them. Hover over a cat and it shows its name on a small tag. Rub the
 pointer back and forth over a cat and it purrs. Now and then a mouse runs
 across the screen and every cat goes after it.
 
+Each cat can have fur in your own colours, and wear a collar, a bell or a bow
+tie. At Christmas the cats put on Santa hats and it snows on the dock.
+
 It runs on two platforms:
 
 - **Ubuntu / GNOME** (GNOME Shell 45 to 50) as a shell extension. On GNOME the
@@ -66,7 +69,8 @@ All settings apply at once. No restart is needed.
 |---|---|---|
 | Cats | 3 | How many cats (1 to 8) |
 | Each cat: name | Cat N | Shown in the settings and on the cat's name tag |
-| Each cat: fur palette | Auto | This cat's fur colour. Auto takes its turn through every palette |
+| Each cat: fur palette | Auto | This cat's fur colour. Auto takes its turn through every palette. Custom lets you pick the pattern and colours |
+| Each cat: accessory | None | A collar, a collar with a bell, or a bow tie, in any colour |
 | Each cat: size | Auto | This cat's size in pixels (16 to 128). Auto matches the dock icons |
 | Mouse attraction | 60 | How strongly cats chase the pointer. 0 turns it off |
 | Attraction radius | 260 | How far from the bottom of the screen the pointer still matters |
@@ -84,9 +88,20 @@ All settings apply at once. No restart is needed.
 | Hungry after | 1800 | Seconds after a meal before a cat is hungry again |
 | Bed / post / bowl positions | Auto | Where each bed, post or bowl stands, as a percent of the screen width |
 | Mouse visits | 120 | Seconds between mice. 0 means no mice |
+| Christmas for the cats | Automatic | Every cat wears a Santa hat. Automatic means 1 December to 6 January. It can also be always on, or off |
+| Snow at Christmas | on | Snow falls just above the dock while it is Christmas for the cats. It stops while they sleep |
 | Animation frame rate | 12 | Sprite frames per second |
 
 The settings show a small animated preview of what each cat will wear.
+
+### Your own fur colours
+
+Set a cat's fur palette to *Custom*. It starts from the coat the cat is wearing,
+so you can change one thing and leave the rest. Choose a pattern (plain,
+stripes, points like a siamese, or patches like a calico), then a colour for the
+fur, the markings and the eyes. The belly and the outline are shades of the fur
+colour. If you go back to a palette, the cat keeps your custom coat for next
+time.
 
 ### Petting
 
@@ -142,6 +157,10 @@ restart. `npm run test:shell` and `npm run dev` avoid that.
   Electron overlay on Windows.
 - `tools/gen-sprites.ts` generates all the art as SVG. The output is committed,
   so installing needs no tools.
+- A custom coat or an accessory is put together from that art while the cats
+  run, once per cat and not per frame. GNOME keeps the result in the session's
+  runtime directory, which is emptied when you log out. Windows keeps it in
+  memory.
 - `tests/` mirrors `src/`. The tests run on plain Node with small stubs for the
   GNOME APIs, and they run on any OS.
 
