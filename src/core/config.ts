@@ -52,11 +52,29 @@ export interface Settings extends CatConfig {
 	 */
 	catSizes: number[];
 	/**
+	 * Custom coat per cat, as `core/coat.ts` stores it. Worn only while that
+	 * cat's palette is {@link CUSTOM_PALETTE}, and kept when it is not, so
+	 * trying a palette on does not throw a coat away.
+	 */
+	catCoats: string[];
+	/**
+	 * Accessory per cat, as `core/looks.ts` stores it: "bell #c0392b". "" or
+	 * missing means none.
+	 */
+	catAccessories: string[];
+	/** Whether Christmas follows the date, or is forced on or off. */
+	season: SeasonChoice;
+	/** Snow falls above the dock at Christmas. */
+	snow: boolean;
+	/**
 	 * The accelerator that hides and shows the cats, in GTK syntax
 	 * ("<Control><Alt>c"). At most one entry; an empty list means unbound.
 	 */
 	toggleHotkey: string[];
 }
+
+/** The `cat-palettes` entry of a cat wearing its own custom coat. */
+export const CUSTOM_PALETTE = "custom";
 
 /** The position value that means "lay this one out automatically". */
 export const AUTO_POSITION = -1;
@@ -94,7 +112,22 @@ export const BOOL_SETTINGS = {
 	wiggleIcons: { key: "wiggle-icons", default: true },
 	social: { key: "cats-play", default: true },
 	nameTags: { key: "name-tags", default: true },
+	snow: { key: "snow", default: true },
 } as const satisfies Record<string, { key: string; default: boolean }>;
+
+/** Settings with a fixed set of answers; anything else becomes the default. */
+export const CHOICE_SETTINGS = {
+	season: {
+		key: "season",
+		default: "auto",
+		choices: ["auto", "christmas", "off"],
+	},
+} as const satisfies Record<
+	string,
+	{ key: string; default: string; choices: readonly string[] }
+>;
+
+export type SeasonChoice = (typeof CHOICE_SETTINGS.season.choices)[number];
 
 /**
  * The position lists: integer arrays keyed by property name. Percentages
@@ -110,6 +143,8 @@ export const POSITION_SETTINGS = {
 export const STRING_LIST_SETTINGS = {
 	catPalettes: { key: "cat-palettes" },
 	catNames: { key: "cat-names" },
+	catCoats: { key: "cat-coats" },
+	catAccessories: { key: "cat-accessories" },
 } as const satisfies Record<string, { key: string }>;
 
 export const CAT_SIZES_KEY = "cat-sizes";
@@ -125,6 +160,14 @@ export const DEFAULT_HOTKEY = "<Control><Alt>c";
  * ends, so it is never part of {@link Settings}.
  */
 export const ARRANGE_KEY = "arrange-mode";
+
+/** Coerce one stored choice: the value if it is on offer, else the default. */
+export function normalizeChoice<T extends string>(
+	raw: unknown,
+	spec: { default: T; choices: readonly T[] },
+): T {
+	return spec.choices.find((choice) => choice === raw) ?? spec.default;
+}
 
 /** Coerce one stored string list, keeping the index of every entry. */
 export function normalizeStringList(raw: unknown): string[] {
@@ -177,6 +220,8 @@ export function defaultSettings(): Settings {
 		bowlPositions: [] as number[],
 		catPalettes: [] as string[],
 		catNames: [] as string[],
+		catCoats: [] as string[],
+		catAccessories: [] as string[],
 		catSizes: [] as number[],
 		toggleHotkey: [DEFAULT_HOTKEY],
 	} as Settings;
@@ -184,6 +229,8 @@ export function defaultSettings(): Settings {
 		(out as unknown as Record<string, number>)[name] = spec.default;
 	for (const [name, spec] of Object.entries(BOOL_SETTINGS))
 		(out as unknown as Record<string, boolean>)[name] = spec.default;
+	for (const [name, spec] of Object.entries(CHOICE_SETTINGS))
+		(out as unknown as Record<string, string>)[name] = spec.default;
 	return out;
 }
 
@@ -222,6 +269,11 @@ export function normalizeSettings(raw: unknown): Settings {
 		if (typeof value === "boolean")
 			(out as unknown as Record<string, boolean>)[name] = value;
 	}
+	for (const [name, spec] of Object.entries(CHOICE_SETTINGS))
+		(out as unknown as Record<string, string>)[name] = normalizeChoice(
+			src[spec.key],
+			spec,
+		);
 	for (const [name, spec] of Object.entries(POSITION_SETTINGS))
 		(out as unknown as Record<string, number[]>)[name] = normalizePositions(
 			src[spec.key],
@@ -243,6 +295,8 @@ export function toStorage(settings: Settings): Record<string, unknown> {
 		out[spec.key] = (settings as unknown as Record<string, number>)[name];
 	for (const [name, spec] of Object.entries(BOOL_SETTINGS))
 		out[spec.key] = (settings as unknown as Record<string, boolean>)[name];
+	for (const [name, spec] of Object.entries(CHOICE_SETTINGS))
+		out[spec.key] = (settings as unknown as Record<string, string>)[name];
 	for (const [name, spec] of Object.entries(POSITION_SETTINGS))
 		out[spec.key] = (settings as unknown as Record<string, number[]>)[name];
 	for (const [name, spec] of Object.entries(STRING_LIST_SETTINGS))

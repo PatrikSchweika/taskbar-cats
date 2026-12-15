@@ -18,6 +18,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { PALETTES, type Palette } from "../src/core/coat.ts";
+
 const SIZE = 32; // grid is SIZE x SIZE, viewBox is 0 0 SIZE SIZE
 const BASELINE = 31; // y of the ground; the cat's feet rest here
 
@@ -194,82 +196,10 @@ function inTriangle(
 }
 
 // -- palettes ----------------------------------------------------------------
-// `points` draws extremities (ears/muzzle/legs/tail) in D, siamese-style.
-// `patches` paints fixed calico-style blotches over the body.
+// The cats' own palettes live in src/core/coat.ts, because the settings offer
+// them as starting points for a custom coat.
 
-export interface Palette {
-	B: string;
-	D: string;
-	L: string;
-	K: string;
-	E: string;
-	P: string;
-	W: string;
-	stripes?: boolean;
-	points?: boolean;
-	patches?: boolean;
-}
-
-export const PALETTES: Record<string, Palette> = {
-	"tabby-orange": {
-		B: "#e8913c",
-		D: "#c26a1e",
-		L: "#ffe0b5",
-		K: "#6b3d13",
-		E: "#3f7a44",
-		P: "#f2939f",
-		W: "#ffffff",
-		stripes: true,
-	},
-	"grey-tabby": {
-		B: "#98a0ab",
-		D: "#6f7883",
-		L: "#d6dce3",
-		K: "#414952",
-		E: "#5aa06a",
-		P: "#e79dab",
-		W: "#ffffff",
-		stripes: true,
-	},
-	black: {
-		B: "#3c3c46",
-		D: "#292930",
-		L: "#57576a",
-		K: "#15151a",
-		E: "#e2bd3f",
-		P: "#c97f8d",
-		W: "#ffffff",
-	},
-	white: {
-		B: "#f4f2ee",
-		D: "#dedad2",
-		L: "#ffffff",
-		K: "#9c958a",
-		E: "#4d84bb",
-		P: "#f2a3b2",
-		W: "#ffffff",
-	},
-	siamese: {
-		B: "#e6d8c0",
-		D: "#5b4335",
-		L: "#f7efe0",
-		K: "#43301f",
-		E: "#4fb0d6",
-		P: "#dba0aa",
-		W: "#ffffff",
-		points: true,
-	},
-	calico: {
-		B: "#f7f1e6",
-		D: "#e07f31",
-		L: "#ffffff",
-		K: "#5b4a3c",
-		E: "#6ea24f",
-		P: "#f397a5",
-		W: "#ffffff",
-		patches: true,
-	},
-};
+export { PALETTES, type Palette };
 
 /** Paint order, back to front. */
 export const ORDER: Cell[] = ["K", "D", "B", "L", "P", "E", "W", "H"];
