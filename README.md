@@ -89,7 +89,7 @@ All settings apply at once. No restart is needed.
 | Bed / post / bowl positions | Auto | Where each bed, post or bowl stands, as a percent of the screen width |
 | Mouse visits | 120 | Seconds between mice. 0 means no mice |
 | Christmas for the cats | Automatic | Every cat wears a Santa hat. Automatic means 1 December to 6 January. It can also be always on, or off |
-| Snow at Christmas | on | Snow falls just above the dock while it is Christmas for the cats. It stops while they sleep |
+| Snow at Christmas | on | Snow falls on the dock or taskbar, and nowhere else, while it is Christmas for the cats. It stops while they sleep. On Windows it needs the taskbar at the bottom of the screen |
 | Animation frame rate | 12 | Sprite frames per second |
 
 The settings show a small animated preview of what each cat will wear.

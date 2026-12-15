@@ -305,6 +305,7 @@ async function main(): Promise<void> {
 		const world: World = {
 			roam: layout.roam,
 			floorY: layout.floorY,
+			bar: layout.bar,
 			icons: layout.icons,
 			pointer: pointer.sample,
 		};

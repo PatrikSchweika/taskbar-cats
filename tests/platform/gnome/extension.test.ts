@@ -397,6 +397,23 @@ describe("TaskbarCatsExtension", () => {
 			ext.disable();
 		});
 
+		it("falls on the dock alone, not on the desktop around it", () => {
+			// makeDock's bar: 500 wide at x 500, 66 high at y 830.
+			const { ext } = enableExtension({ season: "christmas" });
+			let shown = 0;
+			for (let i = 0; i < 300; i++) {
+				tick(1);
+				for (const f of flakes()) {
+					if (f.opacity === 0) continue;
+					shown++;
+					assert.ok(f.translation_x >= 500 && f.translation_x <= 1000);
+					assert.ok(f.translation_y >= 830 && f.translation_y <= 896);
+				}
+			}
+			assert.ok(shown > 0);
+			ext.disable();
+		});
+
 		it("falls behind furniture put out while it is snowing", () => {
 			const { ext, settings } = enableExtension({ season: "christmas" });
 			tick(60);

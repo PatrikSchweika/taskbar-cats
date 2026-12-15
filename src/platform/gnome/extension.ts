@@ -380,6 +380,7 @@ export default class TaskbarCatsExtension extends Extension {
 				dt,
 				{
 					...bounds,
+					bar: rt.tracker.getBarRect(),
 					icons: rt.tracker.getIconRects(),
 					pointer: this._pointer.sample,
 				},

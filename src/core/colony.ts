@@ -71,6 +71,8 @@ export interface Bounds {
 
 /** Everything the simulation needs to know about the desktop this tick. */
 export interface World extends Bounds {
+	/** The dock or taskbar as drawn, or null when there is none in reach. */
+	bar: Rect | null;
 	icons: IconRect[];
 	pointer: { x: number; y: number; idleTime: number };
 }
@@ -578,7 +580,7 @@ export class Colony {
 		this._snow.update(
 			dt,
 			this._festive && settings.snow && !this._catsAsleep(settings),
-			world,
+			world.bar,
 			// The icon size again, in the space the cats are placed in.
 			first ? (size * first.size) / first.iconSize : size,
 		);

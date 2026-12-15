@@ -691,7 +691,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			settings,
 			"snow",
 			"Snow",
-			"Flakes fall just above the dock. They stop while the cats are asleep.",
+			"Flakes fall on the dock. They stop while the cats are asleep.",
 		);
 		const sync = (): void => {
 			when.selected = choices.indexOf(season(settings));

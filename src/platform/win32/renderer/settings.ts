@@ -112,7 +112,7 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 	},
 	snow: {
 		title: "Snow at Christmas",
-		hint: "flakes fall just above the taskbar, and stop while the cats are asleep",
+		hint: "flakes fall on the taskbar, and stop while the cats are asleep",
 	},
 	season: {
 		title: "Christmas for the cats",

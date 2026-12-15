@@ -296,6 +296,7 @@ export function makeBounds(over: Partial<Bounds> = {}): Bounds {
 export function makeWorld(over: Partial<World> = {}): World {
 	return {
 		...makeBounds(),
+		bar: { x: 0, y: 834, w: 1200, h: 66 },
 		icons: [],
 		// far away and long still: uninteresting by default
 		pointer: { x: -5000, y: -5000, idleTime: 0 },

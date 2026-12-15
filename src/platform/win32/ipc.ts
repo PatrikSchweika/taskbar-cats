@@ -6,7 +6,7 @@
  */
 import type { Settings } from "../../core/config.js";
 import type { SpriteManifest } from "../../core/sprites.js";
-import type { IconRect } from "../../core/types.js";
+import type { IconRect, Rect } from "../../core/types.js";
 
 /**
  * Where the cats may walk, in the overlay window's own coordinates.
@@ -19,6 +19,8 @@ export interface Layout {
 	roam: { min: number; max: number };
 	/** The y their feet rest on, window-local. */
 	floorY: number;
+	/** The taskbar, window-local; null unless it is along the bottom. */
+	bar: Rect | null;
 	icons: IconRect[];
 }
 

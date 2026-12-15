@@ -627,7 +627,7 @@ class CatsApp {
 		// cats behind the taskbar left every rect exactly as it was.
 		overlay.window.setAlwaysOnTop(true, "screen-saver");
 
-		const key = JSON.stringify([strip, desktop.icons]);
+		const key = JSON.stringify([strip, desktop.taskbar, desktop.icons]);
 		if (key === this._lastLayoutKey) return;
 		this._lastLayoutKey = key;
 
@@ -647,6 +647,16 @@ class CatsApp {
 				max: desktop.monitor.x + desktop.monitor.w - strip.x,
 			},
 			floorY: desktop.monitor.y + desktop.monitor.h - strip.y,
+			// The window is a strip along the bottom, so a taskbar on another
+			// edge is out of its reach, and a missing one has no height.
+			bar:
+				desktop.edge === "bottom" && desktop.taskbar.h > 0
+					? {
+							...desktop.taskbar,
+							x: desktop.taskbar.x - strip.x,
+							y: desktop.taskbar.y - strip.y,
+						}
+					: null,
 			icons: desktop.icons.map((icon) => ({
 				...icon,
 				x: icon.x - strip.x,
