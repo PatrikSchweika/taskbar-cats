@@ -27,7 +27,7 @@ import {
 } from "./props.js";
 import { RubDetector } from "./rub.js";
 import { currentSeason, type Season } from "./season.js";
-import { Snowfall } from "./snow.js";
+import { Snowfall, snowArea } from "./snow.js";
 import { Playground, playRate } from "./social.js";
 import type {
 	CatView,
@@ -582,7 +582,7 @@ export class Colony {
 			this._season === "christmas" &&
 				settings.christmasSnow &&
 				!this._catsAsleep(settings),
-			world.bar,
+			snowArea(world, world.bar),
 			// The icon size again, in the space the cats are placed in.
 			first ? (size * first.size) / first.iconSize : size,
 		);

@@ -178,7 +178,7 @@
     <key name="christmas-snow" type="b">
       <default>true</default>
       <summary>Snow at Christmas</summary>
-      <description>Let snow fall on the dock while it is Christmas for the cats.</description>
+      <description>Let snow fall along the bottom of the screen, no higher than the dock, while it is Christmas for the cats.</description>
     </key>
 
     <key name="toggle-hotkey" type="as">

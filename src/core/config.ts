@@ -66,7 +66,7 @@ export interface Settings extends CatConfig {
 	season: SeasonChoice;
 	/** Every cat wears a Santa hat at Christmas. */
 	christmasHats: boolean;
-	/** Snow falls on the dock at Christmas. */
+	/** Snow falls along the floor at Christmas. */
 	christmasSnow: boolean;
 	/**
 	 * The accelerator that hides and shows the cats, in GTK syntax

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Snowfall } from "../../src/core/snow.ts";
+import { Snowfall, snowArea } from "../../src/core/snow.ts";
 import type { Rect } from "../../src/core/types.ts";
-import { FakeFlakeView } from "../support/core/harness.ts";
+import { FakeFlakeView, makeBounds } from "../support/core/harness.ts";
 
 const DT = 1 / 30;
 /** A dock in the middle of the bottom edge, stopping short of it. */
@@ -23,6 +23,27 @@ function harness() {
 	return { snow, flakes, run };
 }
 
+describe("snowArea", () => {
+	it("is the whole floor, no higher than the dock", () => {
+		assert.deepEqual(snowArea(makeBounds(), DOCK), {
+			x: 0,
+			y: 824,
+			w: 1200,
+			h: 76,
+		});
+	});
+
+	it("keeps to a dock that is not along the floor", () => {
+		const top: Rect = { x: 300, y: 32, w: 600, h: 66 };
+		assert.deepEqual(snowArea(makeBounds(), SIDE_DOCK), SIDE_DOCK);
+		assert.deepEqual(snowArea(makeBounds(), top), top);
+	});
+
+	it("is nowhere without a dock", () => {
+		assert.equal(snowArea(makeBounds(), null), null);
+	});
+});
+
 describe("Snowfall", () => {
 	it("draws nothing until it snows", () => {
 		const { snow, flakes, run } = harness();
@@ -35,7 +56,7 @@ describe("Snowfall", () => {
 		["along the bottom", DOCK],
 		["down the side", SIDE_DOCK],
 	] as const)
-		it(`never leaves a bar ${where}`, () => {
+		it(`never leaves an area ${where}`, () => {
 			const { flakes, run } = harness();
 			let shown = 0;
 			for (let i = 0; i < 1200; i++) {
@@ -51,14 +72,14 @@ describe("Snowfall", () => {
 			assert.ok(shown > 0);
 		});
 
-	it("goes at once when there is no bar to snow on", () => {
+	it("goes at once when there is nowhere to snow", () => {
 		const { snow, flakes, run } = harness();
 		run(5, true);
 		run(DT, true, null);
 		assert.ok(flakes.length > 0 && flakes.every((f) => f.destroyed));
 		assert.equal(snow.falling, false);
 		run(5, true);
-		assert.equal(snow.falling, true, "and comes back with the bar");
+		assert.equal(snow.falling, true, "and comes back with the dock");
 	});
 
 	it("is soon over even where flakes have far to fall", () => {

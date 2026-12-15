@@ -68,7 +68,8 @@ const SEASON_SETTING_LABELS: Record<
 	christmasHats: { title: "Santa hats", subtitle: "Every cat puts one on." },
 	christmasSnow: {
 		title: "Snow",
-		subtitle: "Flakes fall on the dock. They stop while the cats are asleep.",
+		subtitle:
+			"Along the bottom of the screen, no higher than the dock. Stops while the cats sleep.",
 	},
 };
 
