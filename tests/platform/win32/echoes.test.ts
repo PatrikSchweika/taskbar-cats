@@ -4,27 +4,42 @@ import { Echoes } from "../../../src/platform/win32/renderer/echoes.ts";
 
 describe("Echoes", () => {
 	it("calls an answer old while a newer change is still on its way", () => {
-		const echoes = new Echoes<string[]>();
-		echoes.sent(["a"]);
-		echoes.sent(["a", "b"]);
+		const echoes = new Echoes(["a"]);
+		echoes.sent(["b"]);
+		echoes.sent(["c"]);
+		assert.equal(echoes.isOld(["b"]), true);
+		assert.equal(echoes.isOld(["c"]), false);
+	});
+
+	it("calls the answer to another setting old while a change is on its way", () => {
+		// Main answers everything with all the settings, so moving a slider just
+		// before brings back the cats from before the change.
+		const echoes = new Echoes(["a"]);
+		echoes.sent(["b"]);
 		assert.equal(echoes.isOld(["a"]), true);
-		assert.equal(echoes.isOld(["a", "b"]), false);
+		echoes.sent(["c"]);
+		assert.equal(echoes.isOld(["b"]), true);
+		assert.equal(echoes.isOld(["c"]), false);
 	});
 
-	it("takes a change made elsewhere at once", () => {
-		const echoes = new Echoes<string[]>();
+	it("takes a change made elsewhere when nothing is on its way", () => {
+		const echoes = new Echoes(["a"]);
 		assert.equal(echoes.isOld(["x"]), false);
-		echoes.sent(["a"]);
-		assert.equal(echoes.isOld(["x"]), false);
-	});
-
-	it("is not held up by a change that never gets an answer", () => {
-		// Nothing comes back for a change that changed nothing.
-		const echoes = new Echoes<string[]>();
-		echoes.sent(["a"]);
 		echoes.sent(["b"]);
 		assert.equal(echoes.isOld(["b"]), false);
-		echoes.sent(["c"]);
-		assert.equal(echoes.isOld(["c"]), false);
+		assert.equal(echoes.isOld(["y"]), false);
+	});
+
+	it("does not wait for an answer to a change that changed nothing", () => {
+		// Main only answers when something did.
+		const echoes = new Echoes(["a"]);
+		echoes.sent(["a"]);
+		assert.equal(echoes.isOld(["x"]), false, "same as at the start");
+		echoes.sent(["x"]);
+		assert.equal(echoes.isOld(["y"]), false, "same as what came in");
+		echoes.sent(["b"]);
+		echoes.sent(["b"]);
+		assert.equal(echoes.isOld(["b"]), false, "same as what was sent");
+		assert.equal(echoes.isOld(["z"]), false);
 	});
 });

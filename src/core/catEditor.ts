@@ -42,8 +42,6 @@ export class CatEditor {
 	/** The cat just adopted, until its page is left. */
 	private _fresh: { id: string; nameTyped: boolean } | null = null;
 	private _naming: NameEdit | null = null;
-	/** The name field is empty right now. */
-	private _blank = false;
 	private _rehomed: { cat: CatRecord; index: number } | null = null;
 
 	/** @param save is given the whole list after every change. */
@@ -157,35 +155,32 @@ export class CatEditor {
 		};
 	}
 
-	/** The name field changed. A blank one is on its way to something else. */
+	/**
+	 * The name field changed. While it is empty the cat has the name the field
+	 * was entered with, not the last letter standing before it was empty. That
+	 * is saved at once, since a closing window may never leave the field.
+	 */
 	typeName(id: string, text: string): void {
 		const name = Array.from(text.trim()).slice(0, NAME_MAX).join("").trim();
-		this._blank = !name;
-		if (!name || !this.get(id)) return;
-		if (this._fresh?.id === id) this._fresh.nameTyped = true;
-		this._change(id, { name });
+		const edit = this._naming?.id === id ? this._naming : null;
+		if (!name && !edit) return;
+		if (this._fresh?.id === id)
+			this._fresh.nameTyped = name ? true : (edit?.typedBefore ?? false);
+		this._change(id, { name: name || edit?.before });
 	}
 
 	/**
-	 * The name field lost the focus. Left empty, it gets back the name it was
-	 * entered with, not the last letter standing before it was empty.
+	 * The name field lost the focus.
 	 * @returns what the field should show.
 	 */
 	endName(id: string): string {
-		const edit = this._naming;
-		const blank = this._blank;
 		this._naming = null;
-		this._blank = false;
-		if (blank && edit?.id === id) {
-			if (this._fresh?.id === id) this._fresh.nameTyped = edit.typedBefore;
-			this._change(id, { name: edit.before });
-		}
 		return this.get(id)?.name ?? "";
 	}
 
 	/** The cat's page was left: a new cat is now one of the others. */
 	leavePage(): void {
-		if (this._naming) this.endName(this._naming.id);
+		this._naming = null;
 		this._fresh = null;
 	}
 

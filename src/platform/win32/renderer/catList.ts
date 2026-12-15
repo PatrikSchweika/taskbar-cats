@@ -46,7 +46,7 @@ export class CatList {
 	readonly element = element("section", "group cats");
 	private readonly _options: CatListOptions;
 	private readonly _editor: CatEditor;
-	private readonly _echoes = new Echoes<readonly CatRecord[]>();
+	private readonly _echoes: Echoes<readonly CatRecord[]>;
 	private readonly _adopt = element("button", undefined, "+ Adopt");
 	private readonly _adoptBox = element("span");
 	private readonly _list = element("div", "list");
@@ -61,6 +61,7 @@ export class CatList {
 	constructor(options: CatListOptions) {
 		this._options = options;
 		this._settings = options.settings;
+		this._echoes = new Echoes(options.settings.cats);
 		this._editor = new CatEditor(options.settings.cats, (cats) => {
 			this._echoes.sent(cats);
 			options.save(cats);

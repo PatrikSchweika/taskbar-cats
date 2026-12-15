@@ -82,13 +82,25 @@ describe("CatEditor", () => {
 		editor.surprise(id);
 		assert.equal(editor.get(id)?.name, "Bean");
 	});
-	it("brings back the name the field was entered with when it is left empty", () => {
+	it("counts an emptied name as not typed", () => {
 		const { editor } = setup(1);
+		const { id, name } = adopted(editor);
+		editor.beginName(id);
+		editor.typeName(id, "M");
+		editor.typeName(id, "");
+		editor.endName(id);
+		editor.surprise(id);
+		assert.notEqual(editor.get(id)?.name, name);
+	});
+	it("brings back the name the field was entered with when it is emptied", () => {
+		const { editor, saves } = setup(1);
 		const old = editor.get("cat-1")?.name;
 		editor.beginName("cat-1");
 		editor.typeName("cat-1", "M");
 		editor.typeName("cat-1", " ");
-		assert.equal(editor.get("cat-1")?.name, "M", "blank is not saved");
+		// At once: the window may be closed before the field is ever left.
+		assert.equal(editor.get("cat-1")?.name, old);
+		assert.equal(saves.at(-1)?.[0]?.name, old, "and that is what is saved");
 		assert.equal(editor.endName("cat-1"), old);
 		assert.equal(editor.get("cat-1")?.name, old);
 	});
