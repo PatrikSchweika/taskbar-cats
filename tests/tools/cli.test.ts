@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { extensionMetadata } from "../../tools/cli.ts";
+import { extensionMetadata, pruneUnreachable } from "../../tools/cli.ts";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
 
@@ -44,6 +52,45 @@ describe("extensionMetadata", () => {
 		// show up as a dirty working tree and eventually get committed.
 		extensionMetadata(source, "1.1.0");
 		assert.equal("version-name" in source, false);
+	});
+});
+
+/** extensions.gnome.org flags any script neither entry point leads to. */
+describe("pruneUnreachable", () => {
+	it("removes only the modules neither entry point leads to", () => {
+		const dir = mkdtempSync(join(tmpdir(), "taskbar-cats-prune-"));
+		try {
+			const write = (file: string, text: string): void => {
+				mkdirSync(dirname(join(dir, file)), { recursive: true });
+				writeFileSync(join(dir, file), text);
+			};
+			write("extension.js", 'export { default } from "./gnome/main.js";');
+			write("prefs.js", 'import { a } from "./core/prefsOnly.js";');
+			write(
+				"gnome/main.js",
+				'import St from "gi://St";\nimport {\n\ta,\n} from "../core/a.js";',
+			);
+			write("core/a.js", 'import "./sideEffect.js";\nexport const a = 1;');
+			write("core/sideEffect.js", "");
+			write("core/prefsOnly.js", 'import "./a.js";');
+			write("core/types.js", "export {};");
+			write("stylesheet.css", "");
+
+			assert.deepEqual(pruneUnreachable(dir), [join("core", "types.js")]);
+			assert.equal(existsSync(join(dir, "core", "types.js")), false);
+			for (const kept of [
+				"extension.js",
+				"prefs.js",
+				"gnome/main.js",
+				"core/a.js",
+				"core/sideEffect.js",
+				"core/prefsOnly.js",
+				"stylesheet.css",
+			])
+				assert.ok(existsSync(join(dir, kept)), `${kept} was removed`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

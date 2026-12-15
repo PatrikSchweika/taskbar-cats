@@ -228,6 +228,34 @@ function typecheck(): void {
 	console.log("types: ok");
 }
 
+/**
+ * Delete every script that neither entry point leads to, and say which.
+ *
+ * tsc writes a file for every module, including those that only declare types,
+ * which nothing imports once compiled. extensions.gnome.org flags them as
+ * unnecessary files.
+ */
+export function pruneUnreachable(dir: string): string[] {
+	const reached = new Set<string>();
+	const visit = (file: string): void => {
+		if (reached.has(file) || !existsSync(file)) return;
+		reached.add(file);
+		const imports = readFileSync(file, "utf8").matchAll(
+			/\b(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g,
+		);
+		for (const [, specifier] of imports)
+			visit(resolve(dirname(file), specifier));
+	};
+	visit(resolve(dir, "extension.js"));
+	visit(resolve(dir, "prefs.js"));
+
+	const pruned = readdirSync(dir, { recursive: true, encoding: "utf8" })
+		.filter((f) => f.endsWith(".js") && !reached.has(resolve(dir, f)))
+		.sort();
+	for (const file of pruned) rmSync(join(dir, file));
+	return pruned;
+}
+
 function build(): void {
 	rmSync(BUILD, { recursive: true, force: true });
 	if (run("npx", ["tsc"]) !== 0) die("compile failed");
@@ -242,6 +270,7 @@ function build(): void {
 	const emitted = readdirSync(BUILD).filter((f) => f.endsWith(".js"));
 	if (!emitted.includes("extension.js"))
 		die("tsc did not emit extension.js — check tsconfig rootDir/outDir");
+	pruneUnreachable(BUILD);
 	console.log(
 		`build: ok -> build/ (${emitted.join(", ")} + core/, platform/, assets/, schemas/)`,
 	);
