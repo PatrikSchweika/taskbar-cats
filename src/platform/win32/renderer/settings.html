@@ -105,7 +105,6 @@
 				font-size: 13px;
 			}
 
-			.seasons,
 			.positions {
 				padding: 14px 0 4px;
 				border-top: 1px solid var(--line);
@@ -131,40 +130,11 @@
 			}
 
 			.preview {
-				width: 48px;
-				height: 48px;
 				image-rendering: pixelated;
 				flex-shrink: 0;
 			}
 			.preview:not([src]) {
 				visibility: hidden;
-			}
-			.cats {
-				padding: 14px 0 4px;
-				border-top: 1px solid var(--line);
-			}
-			.cats .cat {
-				display: grid;
-				grid-template-columns: 48px 1fr;
-				/* No row gap: the preview spans rows that may not exist. */
-				gap: 0 12px;
-				padding: 10px 0;
-				border-top: 1px solid var(--line);
-			}
-			.cats .cat:first-of-type {
-				border-top: none;
-			}
-			.cats .cat .preview {
-				/* Beside every row of its cat, however many are showing. */
-				grid-row: 1 / span 12;
-				align-self: start;
-			}
-			.cats .cat > :not(.preview) {
-				grid-column: 2;
-			}
-			/* `display: flex` would otherwise beat the hidden attribute. */
-			.row[hidden] {
-				display: none;
 			}
 			input[type="color"] {
 				width: 44px;
@@ -174,11 +144,7 @@
 				border-radius: 4px;
 				background: var(--bg);
 			}
-			.cats .cat .row {
-				padding: 4px 0;
-				border-top: none;
-			}
-			.cats input[type="text"],
+			input[type="text"],
 			select {
 				font: inherit;
 				color: var(--fg);
@@ -187,12 +153,6 @@
 				border-radius: 4px;
 				padding: 3px 6px;
 				min-width: 150px;
-			}
-			.cats .auto {
-				display: flex;
-				align-items: center;
-				gap: 6px;
-				margin-left: 4px;
 			}
 			button {
 				font: inherit;
@@ -212,6 +172,185 @@
 				font-size: 12px;
 			}
 
+			/* `display: flex` would otherwise beat the hidden attribute. */
+			.row[hidden] {
+				display: none;
+			}
+
+			h2 {
+				margin: 0 0 6px;
+				font-size: 15px;
+				font-weight: 600;
+			}
+			.group {
+				margin-top: 26px;
+			}
+			.group:first-child {
+				margin-top: 0;
+			}
+			.group-heading {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 6px;
+			}
+			.cats .cat {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				border-top: 1px solid var(--line);
+			}
+			.cats .open {
+				flex: 1;
+				min-width: 0;
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				padding: 8px 6px;
+				border: none;
+				text-align: left;
+			}
+			.cats .open .title,
+			.cats .open .hint {
+				display: block;
+				overflow-wrap: anywhere;
+			}
+			.cats .arrow {
+				font-size: 20px;
+				color: var(--muted);
+			}
+			.cats .rehome {
+				border: none;
+				padding: 6px 10px;
+				color: var(--muted);
+			}
+			.cats .open:hover,
+			.cats .rehome:hover:enabled,
+			.back:hover {
+				background: color-mix(in srgb, var(--fg) 7%, transparent);
+			}
+
+			.cat-page .heading {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			.cat-page h1 {
+				margin: 0;
+				overflow-wrap: anywhere;
+			}
+			.cat-page .back {
+				border: none;
+				padding: 0 10px 4px;
+				font-size: 24px;
+				line-height: 1.2;
+			}
+			.cat-page .top {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 12px;
+				padding: 8px 0 18px;
+			}
+			fieldset {
+				margin: 0;
+				padding: 11px 0;
+				border: none;
+				border-top: 1px solid var(--line);
+			}
+			.furs {
+				display: grid;
+				grid-template-columns: repeat(4, 1fr);
+				gap: 8px;
+			}
+			.furs legend {
+				float: left;
+				grid-column: 1 / -1;
+				padding: 0;
+			}
+			.choice {
+				position: relative;
+				border: 1px solid var(--line);
+				border-radius: 6px;
+				cursor: pointer;
+			}
+			.furs .choice {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 4px;
+				padding: 8px 4px;
+				font-size: 12px;
+				text-align: center;
+			}
+			/* Still there for the keyboard and for screen readers. */
+			.choice input {
+				position: absolute;
+				opacity: 0;
+				pointer-events: none;
+			}
+			.choice:has(:checked) {
+				border-color: var(--accent);
+				background: color-mix(in srgb, var(--accent) 22%, transparent);
+			}
+			.choice:has(:focus-visible) {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.sizes {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: flex-end;
+				gap: 6px;
+			}
+			.sizes .choice {
+				padding: 4px 10px;
+			}
+			.cat-page .control {
+				flex-shrink: 1;
+			}
+			.rehome-box {
+				display: flex;
+				justify-content: center;
+				padding: 18px 0 8px;
+				border-top: 1px solid var(--line);
+			}
+			.danger {
+				max-width: 100%;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				color: #ffffff;
+				background: #b3372b;
+				border-color: transparent;
+			}
+
+			#notice {
+				position: fixed;
+				inset: auto 16px 16px;
+				display: flex;
+				justify-content: center;
+				pointer-events: none;
+			}
+			#notice .bar {
+				display: flex;
+				align-items: center;
+				gap: 14px;
+				min-width: 0;
+				padding: 8px 8px 8px 16px;
+				border-radius: 8px;
+				color: #f2f2f2;
+				background: #333333;
+				box-shadow: 0 3px 12px rgb(0 0 0 / 35%);
+				overflow-wrap: anywhere;
+				pointer-events: auto;
+			}
+			#notice button {
+				color: inherit;
+				background: #555555;
+				border-color: transparent;
+			}
+
 			footer {
 				margin-top: 16px;
 				padding-top: 10px;
@@ -223,10 +362,14 @@
 		</style>
 	</head>
 	<body>
-		<h1>Taskbar Cats</h1>
-		<p class="subtitle">Changes apply immediately.</p>
-		<div id="form"></div>
-		<footer id="footer"></footer>
+		<div id="home">
+			<h1>Taskbar Cats</h1>
+			<p class="subtitle">Changes apply immediately.</p>
+			<div id="form"></div>
+			<footer id="footer"></footer>
+		</div>
+		<div id="stage"></div>
+		<div id="notice" role="status"></div>
 		<script type="module" src="./settings.js"></script>
 	</body>
 </html>

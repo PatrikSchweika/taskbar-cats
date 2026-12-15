@@ -1,8 +1,8 @@
 /**
  * The settings window, built from the shared settings table.
  *
- * Every row here is generated from INT_SETTINGS and BOOL_SETTINGS, so a new
- * setting appears in this window as soon as it exists in core/config.ts — the
+ * The cats come first, with a list and pages of their own. Every other row is
+ * generated from INT_SETTINGS and BOOL_SETTINGS, so a new setting appears in this window as soon as it exists in core/config.ts — the
  * same property that makes the GNOME prefs dialog and this one agree on ranges.
  */
 
@@ -22,7 +22,16 @@ import {
 	parseAccelerator,
 } from "../../../core/hotkey.js";
 import { currentSeason, SEASON_NAMES, SEASONS } from "../../../core/season.js";
+import {
+	previewAnimation,
+	type SpriteManifest,
+} from "../../../core/sprites.js";
 import type { SettingsDescription } from "../ipc.js";
+import { CatList } from "./catList.js";
+import { dropDown, element, row } from "./dom.js";
+import { GROUPS, groupOf } from "./groups.js";
+import { SpritePreview } from "./preview.js";
+import { WebSpriteSet } from "./sprites.js";
 
 declare const cats: {
 	onSettings(fn: (settings: Settings) => void): void;
@@ -30,6 +39,7 @@ declare const cats: {
 	setArranging(on: boolean): void;
 	apply(patch: Partial<Settings>): void;
 	describe(): Promise<SettingsDescription>;
+	manifest(): Promise<SpriteManifest>;
 };
 
 /** Human wording for each key, in the order they should appear. */
@@ -104,50 +114,14 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 	},
 };
 
-function element<K extends keyof HTMLElementTagNameMap>(
-	tag: K,
-	className?: string,
-	text?: string,
-): HTMLElementTagNameMap[K] {
-	const node = document.createElement(tag);
-	if (className) node.className = className;
-	if (text !== undefined) node.textContent = text;
-	return node;
-}
-
-/** A drop-down offering `values`, each under its label. */
-function dropDown<T extends string>(
-	values: readonly T[],
-	label: (value: T) => string,
-): HTMLSelectElement {
-	const select = element("select");
-	for (const value of values)
-		select.appendChild(new Option(label(value), value));
-	return select;
-}
-
-function row(
-	title: string,
-	hint: string | undefined,
-	control: HTMLElement,
-	value?: HTMLElement,
-): HTMLElement {
-	const wrapper = element("div", "row");
-	const text = element("div", "text");
-	text.appendChild(element("div", "title", title));
-	if (hint) text.appendChild(element("div", "hint", hint));
-	wrapper.appendChild(text);
-	const side = element("div", "control");
-	if (value) side.appendChild(value);
-	side.appendChild(control);
-	wrapper.appendChild(side);
-	return wrapper;
-}
-
 async function main(): Promise<void> {
 	const form = document.getElementById("form");
 	const footer = document.getElementById("footer");
-	if (!form || !footer) throw new Error("settings window markup is missing");
+	const home = document.getElementById("home");
+	const stage = document.getElementById("stage");
+	const notice = document.getElementById("notice");
+	if (!form || !footer || !home || !stage || !notice)
+		throw new Error("settings window markup is missing");
 
 	// Main says whether arrange mode is on as soon as the page has loaded,
 	// which can be before the awaits below finish, so listen first.
@@ -158,6 +132,7 @@ async function main(): Promise<void> {
 	});
 
 	const description = await cats.describe();
+	const manifest = await cats.manifest();
 	let current = description.settings;
 
 	/** Controls that need updating when settings change elsewhere. */
@@ -171,6 +146,44 @@ async function main(): Promise<void> {
 		);
 		form.appendChild(warning);
 	}
+
+	// -- the cats ----------------------------------------------------------
+	// The previews need one animation, so they load only that.
+	const { name: previewName, count } = previewAnimation(manifest);
+	const sprites = await WebSpriteSet.load({
+		...manifest,
+		animations: { [previewName]: count },
+		props: {},
+	});
+	const catList = new CatList({
+		settings: current,
+		home,
+		stage,
+		notice,
+		makePreview: (size, still) =>
+			new SpritePreview(sprites, previewName, size, still),
+		wear: (looks) => sprites.wear(looks),
+		save: (list) => cats.apply({ cats: list }),
+	});
+	form.appendChild(catList.element);
+	sync.push((settings) => catList.load(settings));
+
+	// -- everything else, under its heading --------------------------------
+	const seasonsGroup = element("section", "group");
+	seasonsGroup.appendChild(element("h2", undefined, "Seasons"));
+	form.appendChild(seasonsGroup);
+	const groups = new Map(
+		GROUPS.map((title) => {
+			const group = element("section", "group");
+			group.appendChild(element("h2", undefined, title));
+			form.appendChild(group);
+			return [title, group];
+		}),
+	);
+	const place = (
+		title: (typeof GROUPS)[number],
+		...nodes: HTMLElement[]
+	): void => groups.get(title)?.append(...nodes);
 
 	for (const [name, spec] of Object.entries(INT_SETTINGS)) {
 		const label = LABELS[name] ?? { title: spec.key };
@@ -192,7 +205,7 @@ async function main(): Promise<void> {
 			readout.textContent = value;
 		});
 
-		form.appendChild(row(label.title, label.hint, input, readout));
+		place(groupOf(name), row(label.title, label.hint, input, readout));
 	}
 
 	const boolRow = (
@@ -226,7 +239,7 @@ async function main(): Promise<void> {
 			input.disabled = true;
 			wrapper.classList.add("disabled");
 		}
-		form.appendChild(wrapper);
+		place(groupOf(name), wrapper);
 	}
 
 	// -- seasons -----------------------------------------------------------
@@ -234,11 +247,10 @@ async function main(): Promise<void> {
 	// right now, whether by the calendar or because it was picked.
 	const seasons = (): void => {
 		const section = element("div", "seasons");
-		section.appendChild(element("div", "title", "Seasons"));
 		section.appendChild(
 			element("div", "hint", "The cats dress up for the time of year."),
 		);
-		form.appendChild(section);
+		seasonsGroup.appendChild(section);
 
 		const { choices } = CHOICE_SETTINGS.season;
 		const picker = dropDown(choices, (choice) => {
@@ -291,7 +303,7 @@ async function main(): Promise<void> {
 		);
 		const list = element("div", "list");
 		section.appendChild(list);
-		form.appendChild(section);
+		place("Furniture and toys", section);
 
 		interface Controls {
 			slider: HTMLInputElement;
@@ -378,7 +390,8 @@ async function main(): Promise<void> {
 	// -- arranging on screen -----------------------------------------------
 	// The easy way to place the furniture: drag it along the taskbar itself.
 	// Disabled while that is already going on.
-	form.appendChild(
+	place(
+		"Furniture and toys",
 		row(
 			"Place the furniture",
 			"drag beds, posts and bowls right on the taskbar",
@@ -403,7 +416,7 @@ async function main(): Promise<void> {
 		const status = element("div", "error");
 		status.hidden = true;
 		wrapper.querySelector(".text")?.appendChild(status);
-		form.appendChild(wrapper);
+		place("Behaviour", wrapper);
 
 		const show = (settings: Settings): void => {
 			const accel = settings.toggleHotkey[0]
