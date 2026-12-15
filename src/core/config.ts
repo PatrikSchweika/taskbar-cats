@@ -62,6 +62,11 @@ export interface Settings extends CatConfig {
 	 * missing means none.
 	 */
 	catAccessories: string[];
+	/**
+	 * Tail per cat: one of `TAILS` in `core/coat.ts`. "" or missing means the
+	 * regular one.
+	 */
+	catTails: string[];
 	/** The season to dress for: by the date, always the same one, or none. */
 	season: SeasonChoice;
 	/** Every cat wears a Santa hat at Christmas. */
@@ -154,6 +159,7 @@ export const STRING_LIST_SETTINGS = {
 	catNames: { key: "cat-names" },
 	catCoats: { key: "cat-coats" },
 	catAccessories: { key: "cat-accessories" },
+	catTails: { key: "cat-tails" },
 } as const satisfies Record<string, { key: string }>;
 
 export const CAT_SIZES_KEY = "cat-sizes";
@@ -231,6 +237,7 @@ export function defaultSettings(): Settings {
 		catNames: [] as string[],
 		catCoats: [] as string[],
 		catAccessories: [] as string[],
+		catTails: [] as string[],
 		catSizes: [] as number[],
 		toggleHotkey: [DEFAULT_HOTKEY],
 	} as Settings;

@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { PATTERNS, TAILS } from "../src/core/coat.ts";
 import { ACCESSORIES, SEASON_HATS } from "../src/core/looks.ts";
 
 const CATS = join(
@@ -23,6 +24,7 @@ const manifest = JSON.parse(
 	animations: Record<string, number>;
 	props: Record<string, number>;
 	accessories: string[];
+	tails: string[];
 };
 
 const GRID = 32;
@@ -41,10 +43,15 @@ function paintedRects(svg: string): Rect[] {
 	return out;
 }
 
+/** Where the cats with other tails are, per tail and fur pattern. */
+const tailDirs = manifest.tails.flatMap((tail) =>
+	PATTERNS.map((pattern) => `tails/${tail}/${pattern}`),
+);
+
 /** Every frame the manifest promises: the cats' and the props'. */
 function everyFrame(): { name: string; svg: string }[] {
 	const names: string[] = [];
-	for (const palette of manifest.palettes)
+	for (const palette of [...manifest.palettes, ...tailDirs])
 		for (const [animation, count] of Object.entries(manifest.animations))
 			for (let i = 0; i < count; i++)
 				names.push(`${palette}/${animation}_${i}.svg`);
@@ -119,6 +126,19 @@ describe("generated sprites", () => {
 			}
 	});
 
+	it("has every tail the settings offer, and nothing else", () => {
+		assert.deepEqual([...manifest.tails].sort(), [...TAILS].sort());
+		assert.deepEqual(
+			readdirSync(join(CATS, "tails")).sort(),
+			[...TAILS].sort(),
+		);
+		for (const tail of TAILS)
+			assert.deepEqual(
+				readdirSync(join(CATS, "tails", tail)).sort(),
+				[...PATTERNS].sort(),
+			);
+	});
+
 	it("has the furniture and the mouse the simulation asks for", () => {
 		// The cats look these up by name; a renamed prop would leave them
 		// sleeping on and clawing at nothing.
@@ -138,7 +158,7 @@ describe("generated sprites", () => {
 			Object.values(table).reduce((n, c) => n + c, 0);
 		const svgs = (dir: string) =>
 			readdirSync(join(CATS, dir)).filter((f) => f.endsWith(".svg")).length;
-		for (const palette of manifest.palettes)
+		for (const palette of [...manifest.palettes, ...tailDirs])
 			assert.equal(
 				svgs(palette),
 				count(manifest.animations),

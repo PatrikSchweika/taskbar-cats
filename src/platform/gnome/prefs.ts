@@ -9,6 +9,9 @@ import {
 	DEFAULT_ACCESSORY_COLOUR,
 	formatCoat,
 	parseCoat,
+	parseTail,
+	TAILS,
+	type TailName,
 } from "../../core/coat.js";
 import {
 	ARRANGE_KEY,
@@ -48,6 +51,13 @@ const ACCESSORY_LABELS: Record<AccessoryName, string> = {
 	collar: "Collar",
 	bell: "Collar with bell",
 	bow: "Bow tie",
+};
+
+const TAIL_LABELS: Record<TailName, string> = {
+	bobtail: "Bobtail",
+	long: "Long",
+	fluffy: "Fluffy",
+	curled: "Curled",
 };
 
 const seasonLabel = (choice: SeasonChoice): string => {
@@ -459,10 +469,9 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 
 	/**
 	 * One expander per cat, following the cat count: a name, a palette or a coat
-	 * of its own, an accessory, a size with an Auto switch, and a preview of
-	 * what the cat will wear. Entries
-	 * beyond the current count are kept in the arrays so a cat that comes back
-	 * gets its old settings.
+	 * of its own, a tail, an accessory, a size with an Auto switch, and a preview
+	 * of what the cat will wear. Entries beyond the current count are kept in the
+	 * arrays so a cat that comes back gets its old settings.
 	 */
 	private _catsGroup(
 		settings: Gio.Settings,
@@ -487,6 +496,8 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			normalizeStringList(
 				settings.get_strv(STRING_LIST_SETTINGS.catAccessories.key),
 			);
+		const catTails = (): string[] =>
+			normalizeStringList(settings.get_strv(STRING_LIST_SETTINGS.catTails.key));
 		const sizes = (): number[] =>
 			normalizeCatSizes(settings.get_value(CAT_SIZES_KEY).deepUnpack());
 		/** "Custom" comes after Auto and every palette. */
@@ -497,6 +508,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			name: Adw.EntryRow;
 			palette: Adw.ComboRow;
 			coat: CoatRows;
+			tail: Adw.ComboRow;
 			accessory: Adw.ComboRow;
 			accessoryColour: ColourButton;
 			size: Gtk.SpinButton;
@@ -512,6 +524,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			const p = catPalettes();
 			const c = catCoats();
 			const a = catAccessories();
+			const t = catTails();
 			const s = sizes();
 			rows.forEach((r, i) => {
 				n[i] = r.name.text ?? "";
@@ -528,6 +541,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 							colour: r.accessoryColour.colour,
 						})
 					: "";
+				t[i] = TAILS[r.tail.selected - 1] ?? "";
 				s[i] = r.auto.active ? 0 : Math.round(r.size.value);
 			});
 			for (let k = 0; k < rows.length; k++) {
@@ -539,6 +553,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			// Before the palettes, so a cat turned custom finds its coat there.
 			settings.set_strv(STRING_LIST_SETTINGS.catCoats.key, c);
 			settings.set_strv(STRING_LIST_SETTINGS.catAccessories.key, a);
+			settings.set_strv(STRING_LIST_SETTINGS.catTails.key, t);
 			settings.set_strv(STRING_LIST_SETTINGS.catPalettes.key, p);
 			settings.set_value(CAT_SIZES_KEY, new GLib.Variant("ai", s));
 		};
@@ -548,6 +563,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				catPalettes: catPalettes(),
 				catCoats: catCoats(),
 				catAccessories: catAccessories(),
+				catTails: catTails(),
 				christmasHats: settings.get_boolean(BOOL_SETTINGS.christmasHats.key),
 				newYearHats: settings.get_boolean(BOOL_SETTINGS.newYearHats.key),
 			};
@@ -565,6 +581,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			const p = catPalettes();
 			const coats = catCoats();
 			const accessories = catAccessories();
+			const tails = catTails();
 			const s = sizes();
 			const count = settings.get_int("cat-count");
 			for (let i = 0; i < count; i++) {
@@ -606,6 +623,18 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				});
 				row.add_row(palette);
 				for (const coatRow of coat.rows) row.add_row(coatRow);
+
+				const ownTail = parseTail(tails[i] ?? "");
+				const tail = new Adw.ComboRow({
+					title: "Tail",
+					model: Gtk.StringList.new([
+						"Regular",
+						...TAILS.map((name) => TAIL_LABELS[name]),
+					]),
+					selected: ownTail ? TAILS.indexOf(ownTail) + 1 : 0,
+				});
+				tail.connect("notify::selected", redress);
+				row.add_row(tail);
 
 				const worn = parseAccessory(accessories[i] ?? "");
 				const accessory = new Adw.ComboRow({
@@ -680,6 +709,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 					name,
 					palette,
 					coat,
+					tail,
 					accessory,
 					accessoryColour,
 					size,

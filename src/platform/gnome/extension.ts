@@ -293,6 +293,7 @@ export default class TaskbarCatsExtension extends Extension {
 			key === STRING_LIST_SETTINGS.catPalettes.key ||
 			key === STRING_LIST_SETTINGS.catCoats.key ||
 			key === STRING_LIST_SETTINGS.catAccessories.key ||
+			key === STRING_LIST_SETTINGS.catTails.key ||
 			key === CHOICE_SETTINGS.season.key ||
 			key === BOOL_SETTINGS.christmasHats.key ||
 			key === BOOL_SETTINGS.newYearHats.key ||

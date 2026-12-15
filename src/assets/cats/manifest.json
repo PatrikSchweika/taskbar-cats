@@ -1,6 +1,7 @@
 {
   "palettes": ["black", "calico", "grey-tabby", "siamese", "tabby-orange", "white"],
   "accessories": ["bell", "bow", "collar", "party-hat", "santa-hat"],
+  "tails": ["bobtail", "curled", "fluffy", "long"],
   "animations": {
     "alert": 1,
     "eat": 2,
