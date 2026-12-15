@@ -25,10 +25,12 @@ import {
 	ARRANGE_KEY,
 	BOOL_SETTINGS,
 	CAT_SIZES_KEY,
+	CHOICE_SETTINGS,
 	defaultSettings,
 	HOTKEY_KEY,
 	INT_SETTINGS,
 	normalizeCatSizes,
+	normalizeChoice,
 	normalizeHotkey,
 	normalizePositions,
 	normalizeStringList,
@@ -113,6 +115,7 @@ export default class TaskbarCatsExtension extends Extension {
 				createPropView: () => layer.createPropView(),
 				createToyView: () => layer.createToyView(),
 				createLabelView: () => layer.createLabelView(),
+				createFlakeView: (size) => layer.createFlakeView(size),
 			}),
 			shaking: new Set(),
 		};
@@ -254,6 +257,11 @@ export default class TaskbarCatsExtension extends Extension {
 			(cfg as unknown as Record<string, boolean>)[name] = s.get_boolean(
 				spec.key,
 			);
+		for (const [name, spec] of Object.entries(CHOICE_SETTINGS))
+			(cfg as unknown as Record<string, string>)[name] = normalizeChoice(
+				s.get_string(spec.key),
+				spec,
+			);
 		for (const [name, spec] of Object.entries(POSITION_SETTINGS))
 			(cfg as unknown as Record<string, number[]>)[name] = normalizePositions(
 				s.get_value(spec.key).deepUnpack<number[]>(),
@@ -283,6 +291,10 @@ export default class TaskbarCatsExtension extends Extension {
 			key === POSITION_SETTINGS.scratcherPositions.key ||
 			key === POSITION_SETTINGS.bowlPositions.key ||
 			key === STRING_LIST_SETTINGS.catPalettes.key ||
+			key === STRING_LIST_SETTINGS.catCoats.key ||
+			key === STRING_LIST_SETTINGS.catAccessories.key ||
+			key === CHOICE_SETTINGS.season.key ||
+			key === BOOL_SETTINGS.christmasHats.key ||
 			key === CAT_SIZES_KEY
 		) {
 			this._syncCats(rt);
@@ -369,6 +381,7 @@ export default class TaskbarCatsExtension extends Extension {
 				dt,
 				{
 					...bounds,
+					bar: rt.tracker.getBarRect(),
 					icons: rt.tracker.getIconRects(),
 					pointer: this._pointer.sample,
 				},

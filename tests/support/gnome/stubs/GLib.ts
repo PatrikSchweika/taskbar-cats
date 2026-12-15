@@ -27,6 +27,24 @@ export function build_filenamev(parts: string[]): string {
 	return posix.join(...parts.map((p) => p.split("\\").join("/")));
 }
 
+export function get_user_runtime_dir(): string {
+	return "/run/user/1000";
+}
+
+export class Bytes {
+	readonly data: Uint8Array;
+	constructor(data: Uint8Array) {
+		this.data = data;
+	}
+}
+
+/** GJS raises these from a failed GIO call. */
+export class GLibError extends Error {
+	override matches(_domain: number, _code: number): boolean {
+		return false;
+	}
+}
+
 /** Just enough GLib.Variant to hand an array to `Gio.Settings.set_value`. */
 export class Variant {
 	readonly type: string;
@@ -90,9 +108,12 @@ export default {
 	PRIORITY_DEFAULT,
 	SOURCE_CONTINUE,
 	SOURCE_REMOVE,
+	Bytes,
+	Error: GLibError,
 	Variant,
 	build_filenamev,
 	get_monotonic_time,
+	get_user_runtime_dir,
 	timeout_add,
 	Source,
 	__sources,

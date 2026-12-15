@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { PALETTES, parseCoat } from "../../src/core/coat.ts";
+import {
+	composeFrame,
+	formatAccessory,
+	isStock,
+	type Look,
+	lookPaths,
+	parseAccessory,
+	resolveCatLook,
+	startingCoat,
+} from "../../src/core/looks.ts";
+import type { Season } from "../../src/core/season.ts";
+import { makeSettings } from "../support/core/harness.ts";
+
+const AVAILABLE = Object.keys(PALETTES);
+const COAT = "stripes #112233 #445566 #778899";
+const CATS = join(
+	dirname(fileURLToPath(import.meta.url)),
+	"../../src/assets/cats",
+);
+const read = (path: string) => readFileSync(join(CATS, path), "utf8");
+
+const look = (over = {}, season: Season | null = null, index = 0): Look =>
+	resolveCatLook(makeSettings(over), index, AVAILABLE, season);
+
+/** A look composed for real, from the committed art. */
+function compose(l: Look, animation = "sit", frame = 0): string {
+	const { base, layers } = lookPaths(l, animation, frame);
+	return composeFrame(l, read(base), layers.map(read));
+}
+
+/** The colour each role's groups are filled with, in paint order. */
+function fills(svg: string): [string, string][] {
+	return [...svg.matchAll(/<g class="(\w)" fill="([^"]*)">/g)].map((m) => [
+		m[1] as string,
+		m[2] as string,
+	]);
+}
+
+describe("resolveCatLook", () => {
+	it("is just the palette for a cat with nothing on", () => {
+		const l = look({ catPalettes: ["siamese"] });
+		assert.equal(l.key, "siamese");
+		assert.equal(isStock(l), true);
+	});
+
+	it("gives a custom coat the frames that have its pattern", () => {
+		for (const [pattern, palette] of [
+			["plain", "black"],
+			["stripes", "grey-tabby"],
+			["points", "siamese"],
+			["patches", "calico"],
+		]) {
+			const l = look({
+				catPalettes: ["custom"],
+				catCoats: [`${pattern} #112233 #445566 #778899`],
+			});
+			assert.equal(l.palette, palette);
+			assert.equal(l.coat?.B, "#112233");
+			assert.equal(isStock(l), false);
+		}
+	});
+
+	it("ignores a stored coat until the cat is set to wear it", () => {
+		assert.equal(
+			look({ catPalettes: ["black"], catCoats: [COAT] }).key,
+			"black",
+		);
+		assert.equal(look({ catCoats: [COAT] }).coat, null);
+	});
+
+	it("falls back to Auto for a coat that does not parse", () => {
+		for (const junk of [[], [""], ['stripes #112233 #445566 "><script>']]) {
+			const l = look({ catPalettes: ["custom"], catCoats: junk });
+			assert.equal(l.key, AVAILABLE[0]);
+		}
+	});
+
+	it("puts the picked accessory on, then the hat at Christmas", () => {
+		const over = { catAccessories: ["", "bell #00ff00"] };
+		assert.deepEqual(look(over, null, 0).layers, []);
+		const worn = look(over, "christmas", 1);
+		assert.deepEqual(
+			worn.layers.map((l) => l.name),
+			["bell", "santa-hat"],
+		);
+		assert.equal(worn.layers[0]?.colours?.B, "#00ff00");
+		assert.equal(worn.layers[1]?.colours, null, "the hat stays red");
+	});
+
+	it("leaves the hat off when that is switched off", () => {
+		const off = look({ christmasHats: false }, "christmas");
+		assert.equal(isStock(off), true);
+	});
+
+	it("drops an accessory that does not parse", () => {
+		for (const junk of ["bell", "crown #00ff00", "bell red", "bell ../../x"])
+			assert.equal(isStock(look({ catAccessories: [junk] })), true, junk);
+	});
+
+	it("never offers the hat as an accessory", () => {
+		assert.equal(parseAccessory("santa-hat #00ff00"), null);
+	});
+
+	it("gives looks that differ different keys, safe to use as file names", () => {
+		const custom = { catPalettes: ["custom"], catCoats: [COAT] };
+		const all = [
+			look(),
+			look({}, "christmas"),
+			look({ catAccessories: ["collar #00ff00"] }),
+			look({ catAccessories: ["collar #00ff01"] }),
+			look({ catAccessories: ["bow #00ff00"] }),
+			look(custom),
+			look({ ...custom, catCoats: [COAT.replace("stripes", "plain")] }),
+			look({ ...custom, catAccessories: ["bow #00ff00"] }, "christmas"),
+		].map((l) => l.key);
+		assert.equal(new Set(all).size, all.length);
+		for (const key of all) assert.match(key, /^[a-z0-9+-]+$/);
+	});
+});
+
+describe("accessories", () => {
+	it("round-trip through their stored form", () => {
+		const accessory = { name: "bow", colour: "#c0392b" } as const;
+		assert.equal(formatAccessory(accessory), "bow #c0392b");
+		assert.deepEqual(parseAccessory("bow #C0392B"), accessory);
+	});
+});
+
+describe("startingCoat", () => {
+	it("starts from what the cat is wearing", () => {
+		const s = makeSettings({ catPalettes: ["siamese"] });
+		assert.equal(startingCoat(s, 0, AVAILABLE).pattern, "points");
+		assert.equal(startingCoat(s, 0, AVAILABLE).fur, PALETTES.siamese?.B);
+	});
+
+	it("brings back the coat the cat had before", () => {
+		const s = makeSettings({ catPalettes: ["siamese"], catCoats: [COAT] });
+		assert.deepEqual(startingCoat(s, 0, AVAILABLE), parseCoat(COAT));
+	});
+});
+
+describe("composeFrame", () => {
+	it("repaints by role, even where two roles share a colour", () => {
+		const svg = compose(
+			look({
+				catPalettes: ["custom"],
+				catCoats: ["plain #102030 #405060 #708090"],
+			}),
+		);
+		const roles = Object.fromEntries(fills(svg));
+		assert.equal(roles.B, "#102030");
+		assert.equal(roles.E, "#708090");
+		assert.equal(roles.W, "#ffffff");
+		assert.notEqual(roles.L, "#ffffff");
+		assert.ok(!svg.includes(PALETTES.black?.B ?? "?"), "no old fur left");
+	});
+
+	it("leaves the heart red whatever the coat", () => {
+		const svg = compose(
+			look({ catPalettes: ["custom"], catCoats: [COAT] }),
+			"purr",
+		);
+		assert.equal(Object.fromEntries(fills(svg)).H, "#e5484d");
+	});
+
+	it("lays accessories over the cat inside one document", () => {
+		const svg = compose(
+			look({ catAccessories: ["collar #00ff00"] }, "christmas"),
+		);
+		assert.equal(svg.match(/<svg/g)?.length, 1);
+		assert.equal(svg.match(/<\/svg>/g)?.length, 1);
+		assert.equal(svg.trimEnd().endsWith("</svg>"), true);
+		assert.ok(svg.includes("#00ff00"));
+		// Later groups paint on top, so the hat's red has to come last.
+		assert.ok(svg.lastIndexOf("#d22f2f") > svg.indexOf("#00ff00"));
+		assert.ok(svg.indexOf("#00ff00") > svg.indexOf(PALETTES.black?.E ?? ""));
+	});
+
+	it("refuses art it cannot read, rather than drawing half a cat", () => {
+		const l = look({ catAccessories: ["collar #00ff00"] });
+		assert.throws(() => composeFrame(l, "not svg", ["<svg></svg>"]));
+		assert.throws(() => composeFrame(l, "<svg></svg>", [""]));
+	});
+});

@@ -146,6 +146,41 @@
       <description>One entry per cat. 0, or a missing entry, matches the dock's own icon size. Otherwise 16 to 128.</description>
     </key>
 
+    <key name="cat-coats" type="as">
+      <default>[]</default>
+      <summary>Custom coat of each cat</summary>
+      <description>One entry per cat, worn while that cat's palette is "custom": a pattern (plain, stripes, points or patches), then the fur, markings and eye colours, as in "stripes #e8913c #c26a1e #3f7a44".</description>
+    </key>
+
+    <key name="cat-accessories" type="as">
+      <default>[]</default>
+      <summary>Accessory of each cat</summary>
+      <description>One entry per cat: collar, bell or bow, then its colour, as in "bell #c0392b". Empty or missing means none.</description>
+    </key>
+
+    <key name="season" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="christmas"/>
+        <choice value="off"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>Season the cats dress up for</summary>
+      <description>"auto" follows the date, "off" never dresses up, and a season's name keeps that one on all year.</description>
+    </key>
+
+    <key name="christmas-hats" type="b">
+      <default>true</default>
+      <summary>Santa hats at Christmas</summary>
+      <description>Every cat wears a Santa hat while it is Christmas for the cats.</description>
+    </key>
+
+    <key name="christmas-snow" type="b">
+      <default>true</default>
+      <summary>Snow at Christmas</summary>
+      <description>Let snow fall along the bottom of the screen, no higher than the dock, while it is Christmas for the cats.</description>
+    </key>
+
     <key name="toggle-hotkey" type="as">
       <default>['&lt;Control&gt;&lt;Alt&gt;c']</default>
       <summary>Hide or show the cats</summary>

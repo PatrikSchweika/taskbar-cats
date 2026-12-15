@@ -4,20 +4,43 @@
  * The frames are the same SVG files the GNOME extension uses, loaded as <img>
  * elements from the bundle scheme main serves the overlay from. The manifest
  * listing them arrives over IPC, already parsed and already validated.
+ *
+ * A composed look has no file: its frames are data: URLs, which both documents'
+ * CSP allows for images and nothing else.
  */
 
+import type { Look } from "../../../core/looks.js";
 import type { SpriteManifest } from "../../../core/sprites.js";
 import { FrameTable } from "../../../core/sprites.js";
 import type { SpriteSource } from "../../../core/types.js";
+import { type LookIO, Wardrobe } from "../../../core/wardrobe.js";
 
 /** Where the frames sit relative to the overlay document. */
 const ASSET_ROOT = "../../../assets/cats";
 
+const LOOK_IO: LookIO<HTMLImageElement> = {
+	read: async (path) => {
+		const response = await fetch(`${ASSET_ROOT}/${path}`);
+		if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+		return response.text();
+	},
+	make: async (_key, _file, svg) => {
+		const image = new Image();
+		image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+		await image.decode();
+		return image;
+	},
+};
+
 export class WebSpriteSet implements SpriteSource {
 	private readonly _table: FrameTable<HTMLImageElement>;
+	private readonly _wardrobe: Wardrobe<HTMLImageElement>;
 
 	private constructor(table: FrameTable<HTMLImageElement>) {
 		this._table = table;
+		this._wardrobe = new Wardrobe(table, LOOK_IO, (e) =>
+			console.error("taskbar-cats: cannot dress a cat", e),
+		);
 	}
 
 	static async load(manifest: SpriteManifest): Promise<WebSpriteSet> {
@@ -56,8 +79,12 @@ export class WebSpriteSet implements SpriteSource {
 		return this._table.palettes;
 	}
 
-	frames(palette: string, animation: string): readonly HTMLImageElement[] {
-		return this._table.frames(palette, animation);
+	wear(looks: readonly Look[]): void {
+		this._wardrobe.wear(looks);
+	}
+
+	frames(look: string, animation: string): readonly HTMLImageElement[] {
+		return this._wardrobe.frames(look, animation);
 	}
 
 	propFrames(name: string): readonly HTMLImageElement[] {

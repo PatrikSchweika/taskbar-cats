@@ -6,11 +6,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	buildAccessoryFrame,
 	buildFrame,
 	buildPropFrame,
 	PALETTES,
+	POSES,
 	pyInt,
 	pyRound,
+	toSvg,
 } from "../../tools/gen-sprites.ts";
 
 describe("Python numeric semantics", () => {
@@ -71,5 +74,40 @@ describe("heart art", () => {
 	it("draws no heart unless asked", () => {
 		const c = buildFrame(black, "sit", {});
 		assert.ok(!cells(c).has("H"));
+	});
+});
+
+describe("what the runtime relies on to dress a cat", () => {
+	it("labels every colour group with its cell role", () => {
+		const white = PALETTES.white;
+		assert.ok(white);
+		// White's belly and eye highlight share a colour but not a role.
+		const svg = toSvg(buildFrame(white, "sit", {}), white);
+		assert.match(svg, /<g class="L" fill="#ffffff">/);
+		assert.match(svg, /<g class="W" fill="#ffffff">/);
+	});
+
+	it("keeps a collar on the cat, whatever its palette or pose", () => {
+		// Accessories are placed against one cat and worn by all of them.
+		for (const [anim, [plan, frames]] of Object.entries(POSES))
+			frames.forEach((pose, i) => {
+				const collar = buildAccessoryFrame("collar", plan, pose);
+				for (const [name, palette] of Object.entries(PALETTES)) {
+					const cat = buildFrame(palette, plan, pose);
+					let painted = 0;
+					collar.g.forEach((row, y) => {
+						row.forEach((cell, x) => {
+							if (cell === ".") return;
+							painted++;
+							assert.notEqual(
+								cat.g[y]?.[x],
+								".",
+								`${name}/${anim}_${i}: floating at ${x},${y}`,
+							);
+						});
+					});
+					assert.ok(painted > 6, `${name}/${anim}_${i}: no collar to see`);
+				}
+			});
 	});
 });

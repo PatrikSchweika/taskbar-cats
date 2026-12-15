@@ -13,7 +13,11 @@ import {
 } from "../../support/gnome/env.ts";
 import type { FakeActor } from "../../support/gnome/stubs/actor.ts";
 import Clutter from "../../support/gnome/stubs/Clutter.ts";
-import Gio, { Settings } from "../../support/gnome/stubs/Gio.ts";
+import Gio, {
+	__finishIO,
+	__written,
+	Settings,
+} from "../../support/gnome/stubs/Gio.ts";
 import GLib from "../../support/gnome/stubs/GLib.ts";
 import * as Main from "../../support/gnome/stubs/shellMain.ts";
 
@@ -49,6 +53,12 @@ const DEFAULTS: Record<string, unknown> = {
 	"toggle-hotkey": ["<Control><Alt>c"],
 	"arrange-mode": false,
 	"name-tags": true,
+	"cat-coats": [],
+	"cat-accessories": [],
+	// Not "auto": the suite has to pass in December too.
+	season: "off",
+	"christmas-hats": true,
+	"christmas-snow": true,
 };
 
 interface Harness {
@@ -317,6 +327,57 @@ describe("TaskbarCatsExtension", () => {
 			assert.match(worn[1], /\/siamese\//);
 		});
 
+		it("dresses a cat in its own colours, hat and collar, live", async () => {
+			const { ext, settings } = enableExtension({
+				"cat-count": 1,
+				"cat-coats": ["stripes #112233 #445566 #778899"],
+			});
+			tick(2);
+			settings.__change("cat-palettes", ["custom"]);
+			settings.__change("cat-accessories", ["collar #00ff00"]);
+			settings.__change("season", "christmas");
+			const shown = () =>
+				String(
+					(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path,
+				);
+			assert.match(shown(), /\/black\//, "keeps its coat until then");
+			await __finishIO();
+			tick(10);
+			assert.match(
+				shown(),
+				/^\/run\/user\/1000\/taskbar-cats\/stripes-112233-445566-778899\+collar-00ff00\+santa-hat\/\w+_\d\.svg$/,
+			);
+			const svg = __written().get(shown()) ?? "";
+			assert.ok(svg.includes("#112233") && svg.includes("#00ff00"));
+			assert.deepEqual(testEnv().loggedErrors, []);
+			ext.disable();
+		});
+
+		it("takes the hats off, live, when they are switched off", async () => {
+			const { ext, settings } = enableExtension({
+				"cat-count": 1,
+				season: "christmas",
+			});
+			await __finishIO();
+			tick(60);
+			const shown = () =>
+				(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path;
+			assert.match(shown(), /santa-hat/);
+			settings.__change("christmas-hats", false);
+			tick(10);
+			assert.doesNotMatch(shown(), /santa-hat/);
+			ext.disable();
+		});
+
+		it("gives up on a look quietly when it is disabled meanwhile", async () => {
+			const { ext } = enableExtension({ season: "christmas" });
+			ext.disable();
+			__written().clear();
+			await __finishIO();
+			assert.equal(__written().size, 0);
+			assert.deepEqual(testEnv().loggedErrors, []);
+		});
+
 		it("matches the dock's logical icon size when set to auto", () => {
 			// Regression: measuring the icon's stage height made cats
 			// scale-factor times too big on HiDPI.
@@ -325,6 +386,84 @@ describe("TaskbarCatsExtension", () => {
 			tick(2);
 			for (const cat of catActors())
 				assert.equal((cat as { icon_size: number }).icon_size, 48);
+		});
+	});
+
+	describe("snow", () => {
+		/** Everything on the overlay at any depth, in painting order. */
+		const painted = (): FakeActor[] => {
+			const walk = (a: FakeActor): FakeActor[] => [
+				a,
+				...a.get_children().flatMap(walk),
+			];
+			return layerChildren().flatMap(walk);
+		};
+		const flakes = () =>
+			painted().filter((c) => c.has_style_class_name("taskbar-cats-flake"));
+
+		it("falls behind the cats and never takes the mouse", () => {
+			const { ext } = enableExtension({ season: "christmas" });
+			tick(60);
+			assert.ok(flakes().length > 0);
+			assert.deepEqual(reactiveActors(), []);
+			assert.deepEqual(tracked(), []);
+			const order = painted();
+			const highest = Math.max(...flakes().map((f) => order.indexOf(f)));
+			const lowest = Math.min(...catActors().map((c) => order.indexOf(c)));
+			assert.ok(highest < lowest);
+			ext.disable();
+		});
+
+		it("falls along the whole floor, but never above the dock", () => {
+			// makeDock's bar: 500 wide at x 500, its top at y 830.
+			const { ext } = enableExtension({ season: "christmas" });
+			let beside = 0;
+			for (let i = 0; i < 300; i++) {
+				tick(1);
+				for (const f of flakes()) {
+					if (f.opacity === 0) continue;
+					if (f.translation_x < 490 || f.translation_x > 1010) beside++;
+					assert.ok(f.translation_y >= 830, `${f.translation_y}`);
+				}
+			}
+			assert.ok(beside > 0, "none beside the dock");
+			ext.disable();
+		});
+
+		it("falls behind furniture put out while it is snowing", () => {
+			const { ext, settings } = enableExtension({ season: "christmas" });
+			tick(60);
+			settings.__change("bed-count", 2);
+			tick(2);
+			const order = painted();
+			const beds = propActors().map((b) => order.indexOf(b));
+			assert.equal(beds.length, 2);
+			const highest = Math.max(...flakes().map((f) => order.indexOf(f)));
+			assert.ok(highest < Math.min(...beds));
+			const lowestCat = Math.min(...catActors().map((c) => order.indexOf(c)));
+			assert.ok(Math.max(...beds) < lowestCat);
+			ext.disable();
+		});
+
+		it("leaves the mouse alone while the furniture is arranged", () => {
+			const { ext, settings } = enableExtension({
+				season: "christmas",
+				"bed-count": 1,
+			});
+			settings.__change("arrange-mode", true);
+			tick(60);
+			assert.ok(flakes().length > 0);
+			assert.ok(flakes().every((f) => !f.reactive));
+			ext.disable();
+		});
+
+		it("stops for its own switch", () => {
+			const { ext, settings } = enableExtension({ season: "christmas" });
+			tick(60);
+			settings.__change("christmas-snow", false);
+			tick(600);
+			assert.equal(flakes().length, 0);
+			ext.disable();
 		});
 	});
 

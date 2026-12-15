@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" shape-rendering="crispEdges">
+<g class="K" fill="#43140f">
+<rect x="14" y="24" width="2" height="1"/>
+<rect x="19" y="24" width="2" height="1"/>
+<rect x="13" y="25" width="1" height="1"/>
+<rect x="16" y="25" width="3" height="1"/>
+<rect x="21" y="25" width="1" height="1"/>
+<rect x="13" y="26" width="1" height="1"/>
+<rect x="21" y="26" width="1" height="1"/>
+<rect x="13" y="27" width="1" height="1"/>
+<rect x="21" y="27" width="1" height="1"/>
+<rect x="13" y="28" width="1" height="1"/>
+<rect x="16" y="28" width="3" height="1"/>
+<rect x="21" y="28" width="1" height="1"/>
+<rect x="14" y="29" width="2" height="1"/>
+<rect x="19" y="29" width="2" height="1"/>
+</g>
+<g class="D" fill="#8a291f">
+<rect x="14" y="27" width="1" height="1"/>
+<rect x="17" y="27" width="1" height="1"/>
+<rect x="20" y="27" width="1" height="1"/>
+<rect x="14" y="28" width="2" height="1"/>
+<rect x="19" y="28" width="2" height="1"/>
+</g>
+<g class="B" fill="#c0392b">
+<rect x="14" y="25" width="2" height="1"/>
+<rect x="19" y="25" width="2" height="1"/>
+<rect x="14" y="26" width="3" height="1"/>
+<rect x="18" y="26" width="3" height="1"/>
+<rect x="15" y="27" width="2" height="1"/>
+<rect x="18" y="27" width="2" height="1"/>
+</g>
+<g class="L" fill="#d67e75">
+<rect x="17" y="26" width="1" height="1"/>
+</g>
+</svg>

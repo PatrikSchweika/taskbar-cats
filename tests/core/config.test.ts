@@ -8,6 +8,7 @@ import {
 	AUTO_POSITION,
 	BOOL_SETTINGS,
 	CAT_SIZES_KEY,
+	CHOICE_SETTINGS,
 	DEFAULT_HOTKEY,
 	defaultSettings,
 	HOTKEY_KEY,
@@ -34,6 +35,7 @@ interface SchemaKey {
 	default: string;
 	min?: string;
 	max?: string;
+	choices: string[];
 }
 
 /**
@@ -55,6 +57,9 @@ function parseSchema(): Map<string, SchemaKey> {
 			default: def ? def[1].trim() : "",
 			min: range?.[1],
 			max: range?.[2],
+			choices: [...body.matchAll(/<choice\s+value="([^"]+)"\s*\/>/g)].map(
+				(m) => m[1],
+			),
 		});
 	}
 	return out;
@@ -90,6 +95,16 @@ describe("settings", () => {
 				assert.ok(key, `${spec.key} is missing from the schema`);
 				assert.equal(key.type, "b", "should be a boolean key");
 				assert.equal(key.default === "true", spec.default, "default differs");
+			});
+		}
+
+		for (const [name, spec] of Object.entries(CHOICE_SETTINGS)) {
+			it(`${spec.key} (${name}) offers the same choices`, () => {
+				const key = schema.get(spec.key);
+				assert.ok(key, `${spec.key} is missing from the schema`);
+				assert.equal(key.type, "s");
+				assert.equal(key.default, `'${spec.default}'`);
+				assert.deepEqual(key.choices, [...spec.choices]);
 			});
 		}
 
@@ -146,6 +161,7 @@ describe("settings", () => {
 				HOTKEY_KEY,
 				...Object.values(INT_SETTINGS).map((s) => s.key),
 				...Object.values(BOOL_SETTINGS).map((s) => s.key),
+				...Object.values(CHOICE_SETTINGS).map((s) => s.key),
 				...Object.values(POSITION_SETTINGS).map((s) => s.key),
 				...Object.values(STRING_LIST_SETTINGS).map((s) => s.key),
 			]);
@@ -319,6 +335,31 @@ describe("settings", () => {
 				assert.deepEqual(normalizeSettings(toStorage(original)), original);
 			});
 		});
+	});
+});
+
+describe("season", () => {
+	it("follows the date unless told otherwise", () => {
+		assert.equal(defaultSettings().season, "auto");
+	});
+	it("keeps a known choice and drops anything else", () => {
+		assert.equal(normalizeSettings({ season: "off" }).season, "off");
+		for (const junk of ["easter", "toString", 3, null, ["off"]])
+			assert.equal(normalizeSettings({ season: junk }).season, "auto");
+	});
+	it("round-trips through storage with the per-cat coats and accessories", () => {
+		const original = normalizeSettings({
+			season: "christmas",
+			"christmas-snow": false,
+			"christmas-hats": false,
+			"cat-palettes": ["custom"],
+			"cat-coats": ["stripes #e8913c #c26a1e #3f7a44"],
+			"cat-accessories": ["", "bell #c0392b"],
+		});
+		assert.equal(original.christmasSnow, false);
+		assert.equal(original.christmasHats, false);
+		assert.deepEqual(original.catAccessories, ["", "bell #c0392b"]);
+		assert.deepEqual(normalizeSettings(toStorage(original)), original);
 	});
 });
 

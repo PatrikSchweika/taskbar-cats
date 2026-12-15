@@ -1,8 +1,9 @@
 /**
  * The sprite manifest, and the rules for reading it, without any file I/O.
  *
- * Cat frames live at assets/cats/<palette>/<animation>_<n>.svg and the props
- * (beds, scratching posts, the mouse) at assets/cats/props/<name>_<n>.svg; both
+ * Cat frames live at assets/cats/<palette>/<animation>_<n>.svg, what a cat can
+ * wear at assets/cats/accessories/<name>/<animation>_<n>.svg, and the props
+ * (beds, scratching posts, the mouse) at assets/cats/props/<name>_<n>.svg; all
  * are described by assets/cats/manifest.json, so neither platform has to guess
  * frame counts. GNOME loads those paths through Gio; the Windows renderer
  * fetches them as URLs. Only the loading differs, so only the loading is
@@ -18,10 +19,15 @@ export interface SpriteManifest {
 	 * furniture to use.
 	 */
 	props?: Record<string, number>;
+	/** What a cat can wear, drawn for every animation. Optional like props. */
+	accessories?: string[];
 }
 
 /** The directory under the sprite root that holds the prop frames. */
 export const PROPS_DIR = "props";
+
+/** The directory under the sprite root that holds the accessory frames. */
+export const ACCESSORIES_DIR = "accessories";
 
 /** The animation every unknown state falls back to. */
 export const FALLBACK_ANIMATION = "idle";
@@ -33,11 +39,13 @@ export function isSpriteManifest(value: unknown): value is SpriteManifest {
 		!!table &&
 		typeof table === "object" &&
 		Object.values(table).every((n) => typeof n === "number");
+	const names = (list: unknown): boolean =>
+		Array.isArray(list) && list.every((p) => typeof p === "string");
 	return (
-		Array.isArray(m.palettes) &&
-		m.palettes.every((p) => typeof p === "string") &&
+		names(m.palettes) &&
 		counts(m.animations) &&
-		(m.props === undefined || counts(m.props))
+		(m.props === undefined || counts(m.props)) &&
+		(m.accessories === undefined || names(m.accessories))
 	);
 }
 
@@ -60,6 +68,15 @@ export function framePath(
 	frame: number,
 ): string {
 	return `${palette}/${animation}_${frame}.svg`;
+}
+
+/** The relative path of one accessory frame. */
+export function accessoryPath(
+	name: string,
+	animation: string,
+	frame: number,
+): string {
+	return `${ACCESSORIES_DIR}/${framePath(name, animation, frame)}`;
 }
 
 /** The relative path of one prop frame. */
@@ -89,20 +106,15 @@ export function* eachPropFrame(
 export const PREVIEW_FRAME_MS = 125;
 
 /**
- * The frames a settings preview loops through for one palette. Walk is the
- * animation that reads as "a cat" at a glance; idle stands in when a manifest
- * has no walk.
+ * The animation a settings preview loops through. Walk is the one that reads as
+ * "a cat" at a glance; idle stands in when a manifest has no walk.
  */
-export function previewFrames(
+export function previewAnimation(
 	manifest: SpriteManifest,
-	palette: string,
 	animation = "walk",
-): string[] {
+): { name: string; count: number } {
 	const name = manifest.animations[animation] ? animation : FALLBACK_ANIMATION;
-	const count = manifest.animations[name] ?? 0;
-	return Array.from({ length: count }, (_, frame) =>
-		framePath(palette, name, frame),
-	);
+	return { name, count: manifest.animations[name] ?? 0 };
 }
 
 /**

@@ -4,6 +4,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import type { CatView } from "../../core/types.js";
 import { GnomeCatView } from "./catView.js";
+import { GnomeFlakeView } from "./flakeView.js";
 import { GnomeLabelView } from "./labelView.js";
 
 /** Where a press on a piece of furniture landed, in stage pixels. */
@@ -29,6 +30,8 @@ const PINNED_CLASS = "taskbar-cats-pinned";
  */
 export class CatLayer {
 	actor: St.Widget;
+	/** The snow, at the very back however late furniture or a mouse arrives. */
+	private readonly _snow: St.Widget;
 	private _overviewIds: number[];
 	/** Every live prop view, with its press handler while arranging. */
 	private readonly _propViews = new Map<GnomeCatView, number>();
@@ -43,6 +46,11 @@ export class CatLayer {
 		});
 		this.actor.set_position(0, 0);
 		this.syncSize();
+		this._snow = new St.Widget({
+			reactive: false,
+			layout_manager: new Clutter.FixedLayout(),
+		});
+		this.actor.add_child(this._snow);
 
 		Main.uiGroup.add_child(this.actor);
 		this.raise();
@@ -97,7 +105,8 @@ export class CatLayer {
 	 */
 	createToyView(): GnomeCatView {
 		const view = new GnomeCatView("taskbar-cats-prop");
-		this.actor.insert_child_at_index(view.actor, 0);
+		// Just above the snow, which is the first child.
+		this.actor.insert_child_at_index(view.actor, 1);
 		return view;
 	}
 
@@ -108,6 +117,13 @@ export class CatLayer {
 	createLabelView(): GnomeLabelView {
 		const view = new GnomeLabelView();
 		this.actor.add_child(view.actor);
+		return view;
+	}
+
+	/** A snowflake, behind the cats and furniture and in front of the dock. */
+	createFlakeView(size: number): GnomeFlakeView {
+		const view = new GnomeFlakeView(size);
+		this._snow.add_child(view.actor);
 		return view;
 	}
 

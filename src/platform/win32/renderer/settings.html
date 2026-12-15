@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta
 			http-equiv="Content-Security-Policy"
-			content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'"
+			content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
 		/>
 		<title>Taskbar Cats</title>
 		<style>
@@ -105,13 +105,20 @@
 				font-size: 13px;
 			}
 
+			.seasons,
 			.positions {
 				padding: 14px 0 4px;
 				border-top: 1px solid var(--line);
 			}
+			.seasons .row,
 			.positions .row {
 				padding: 6px 0;
 				border-top: none;
+			}
+			.seasons .season {
+				margin: 6px 0 4px;
+				padding-left: 12px;
+				border-left: 2px solid var(--line);
 			}
 			.positions .auto {
 				display: flex;
@@ -129,6 +136,9 @@
 				image-rendering: pixelated;
 				flex-shrink: 0;
 			}
+			.preview:not([src]) {
+				visibility: hidden;
+			}
 			.cats {
 				padding: 14px 0 4px;
 				border-top: 1px solid var(--line);
@@ -136,7 +146,8 @@
 			.cats .cat {
 				display: grid;
 				grid-template-columns: 48px 1fr;
-				gap: 4px 12px;
+				/* No row gap: the preview spans rows that may not exist. */
+				gap: 0 12px;
 				padding: 10px 0;
 				border-top: 1px solid var(--line);
 			}
@@ -144,15 +155,31 @@
 				border-top: none;
 			}
 			.cats .cat .preview {
-				grid-row: span 4;
-				align-self: center;
+				/* Beside every row of its cat, however many are showing. */
+				grid-row: 1 / span 12;
+				align-self: start;
+			}
+			.cats .cat > :not(.preview) {
+				grid-column: 2;
+			}
+			/* `display: flex` would otherwise beat the hidden attribute. */
+			.row[hidden] {
+				display: none;
+			}
+			input[type="color"] {
+				width: 44px;
+				height: 24px;
+				padding: 1px 2px;
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				background: var(--bg);
 			}
 			.cats .cat .row {
-				padding: 2px 0;
+				padding: 4px 0;
 				border-top: none;
 			}
 			.cats input[type="text"],
-			.cats select {
+			select {
 				font: inherit;
 				color: var(--fg);
 				background: var(--bg);

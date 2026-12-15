@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta
 			http-equiv="Content-Security-Policy"
-			content="default-src 'none'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'"
+			content="default-src 'none'; img-src 'self' data:; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'"
 		/>
 		<title>Taskbar Cats</title>
 		<style>
@@ -27,6 +27,13 @@
 			#stage {
 				position: absolute;
 				inset: 0;
+			}
+
+			/* Snow: behind the cats and furniture, never catching the pointer. */
+			#snow {
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
 			}
 
 			/* Name tags: above the cats, never catching the pointer. */
@@ -59,6 +66,21 @@
 				transform-origin: 50% 50%;
 				/* Pixel art: never smooth it. */
 				image-rendering: pixelated;
+				will-change: transform;
+				pointer-events: none;
+			}
+
+			/* A new cat whose look is still being composed: no empty box. */
+			.cat:not([src]) {
+				visibility: hidden;
+			}
+
+			/* A snowflake; the code sizes it, as they are not all the same. */
+			.flake {
+				position: absolute;
+				top: 0;
+				left: 0;
+				background: #f4f9ff;
 				will-change: transform;
 				pointer-events: none;
 			}
@@ -123,6 +145,7 @@
 		</style>
 	</head>
 	<body>
+		<div id="snow"></div>
 		<div id="stage"></div>
 		<div id="tags"></div>
 		<div id="arrange-bar" hidden>

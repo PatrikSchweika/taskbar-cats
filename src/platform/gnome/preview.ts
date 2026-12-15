@@ -2,10 +2,11 @@ import Gdk from "gi://Gdk";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
 
+import { composeFrame, type Look, lookPaths } from "../../core/looks.js";
 import {
 	PREVIEW_FRAME_MS,
 	parseManifest,
-	previewFrames,
+	previewAnimation,
 	type SpriteManifest,
 } from "../../core/sprites.js";
 
@@ -38,7 +39,7 @@ export class SpritePreview {
 	readonly widget: Gtk.Picture;
 	private readonly _root: string;
 	private readonly _manifest: SpriteManifest;
-	private _palette = "";
+	private _look = "";
 	private _frames: Gdk.Texture[] = [];
 	private _index = 0;
 	private _timer = 0;
@@ -58,18 +59,26 @@ export class SpritePreview {
 		this.widget.connect("unrealize", () => this._stop());
 	}
 
-	setPalette(palette: string): void {
-		if (palette === this._palette) return;
-		this._palette = palette;
+	/**
+	 * Dress the preview. Composing here reads files on the spot, which is fine
+	 * in the preferences' own process and never happens in the shell.
+	 */
+	setLook(look: Look): void {
+		if (look.key === this._look) return;
+		this._look = look.key;
 		this._index = 0;
-		this._frames = previewFrames(this._manifest, palette).flatMap(
-			(relative) => {
+		const { name, count } = previewAnimation(this._manifest);
+		this._frames = Array.from({ length: count }, (_, frame) => frame).flatMap(
+			(frame) => {
 				try {
-					return [
-						Gdk.Texture.new_from_filename(
-							GLib.build_filenamev([this._root, relative]),
-						),
-					];
+					const { base, layers } = lookPaths(look, name, frame);
+					const svg = composeFrame(
+						look,
+						this._read(base),
+						layers.map((path) => this._read(path)),
+					);
+					const bytes = new GLib.Bytes(new TextEncoder().encode(svg));
+					return [Gdk.Texture.new_from_bytes(bytes)];
 				} catch {
 					// A missing frame is a broken install, not a reason to crash prefs.
 					return [];
@@ -78,6 +87,13 @@ export class SpritePreview {
 		);
 		this._show();
 		this._start();
+	}
+
+	private _read(relative: string): string {
+		const [, bytes] = GLib.file_get_contents(
+			GLib.build_filenamev([this._root, relative]),
+		);
+		return new TextDecoder().decode(bytes);
 	}
 
 	private _show(): void {
