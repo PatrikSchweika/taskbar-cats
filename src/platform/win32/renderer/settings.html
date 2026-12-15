@@ -129,6 +129,9 @@
 				image-rendering: pixelated;
 				flex-shrink: 0;
 			}
+			.preview:not([src]) {
+				visibility: hidden;
+			}
 			.cats {
 				padding: 14px 0 4px;
 				border-top: 1px solid var(--line);
@@ -136,7 +139,8 @@
 			.cats .cat {
 				display: grid;
 				grid-template-columns: 48px 1fr;
-				gap: 4px 12px;
+				/* No row gap: the preview spans rows that may not exist. */
+				gap: 0 12px;
 				padding: 10px 0;
 				border-top: 1px solid var(--line);
 			}
@@ -164,7 +168,7 @@
 				background: var(--bg);
 			}
 			.cats .cat .row {
-				padding: 2px 0;
+				padding: 4px 0;
 				border-top: none;
 			}
 			.cats input[type="text"],

@@ -63,6 +63,11 @@
 				pointer-events: none;
 			}
 
+			/* A new cat whose look is still being composed: no empty box. */
+			.cat:not([src]) {
+				visibility: hidden;
+			}
+
 			/* A snowflake; the code sizes it, as they are not all the same. */
 			.flake {
 				position: absolute;

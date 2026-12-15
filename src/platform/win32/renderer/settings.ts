@@ -249,7 +249,20 @@ async function main(): Promise<void> {
 		form.appendChild(row(label.title, label.hint, input, readout));
 	}
 
+	const season = dropDown(CHOICE_SETTINGS.season.choices, SEASON_LABELS);
+	season.value = current.season;
+	season.addEventListener("change", () => {
+		cats.apply({ season: season.value as SeasonChoice });
+	});
+	sync.push((settings) => {
+		season.value = settings.season;
+	});
+	const seasonRow = row(LABELS.season.title, LABELS.season.hint, season);
+
 	for (const [name, spec] of Object.entries(BOOL_SETTINGS)) {
+		// The snow is part of Christmas, so the two sit together.
+		if (name === "snow") form.appendChild(seasonRow);
+
 		const label = LABELS[name] ?? { title: spec.key };
 		const input = element("input");
 		input.type = "checkbox";
@@ -273,20 +286,11 @@ async function main(): Promise<void> {
 		form.appendChild(wrapper);
 	}
 
-	const season = dropDown(CHOICE_SETTINGS.season.choices, SEASON_LABELS);
-	season.value = current.season;
-	season.addEventListener("change", () => {
-		cats.apply({ season: season.value as SeasonChoice });
-	});
-	sync.push((settings) => {
-		season.value = settings.season;
-	});
-	form.appendChild(row(LABELS.season.title, LABELS.season.hint, season));
-
 	// -- each cat ----------------------------------------------------------
 	// One block per cat: a name, a palette or a coat of its own, an accessory, a
-	// size with an Auto box, and a preview of what that cat will actually wear. Rebuilt when the count
-	// changes; otherwise every settings echo just refreshes the values.
+	// size with an Auto box, and a preview of what that cat will actually wear.
+	// Rebuilt when the count changes; otherwise every settings echo just
+	// refreshes the values.
 	const catRows = (): void => {
 		const section = element("div", "cats");
 		section.appendChild(element("div", "title", "Each cat"));
