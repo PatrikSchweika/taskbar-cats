@@ -2,17 +2,55 @@
 
 All settings apply at once. No restart is needed.
 
-The names below are the ones on GNOME. On Windows a few are worded differently:
-*Number of cats*, *Claw at taskbar icons* and *Shake the icon being clawed*.
+## Your cats
+
+The settings open with a list of your cats. You have three to begin with, and
+there is room for eight.
+
+**Adopt** takes in a new cat and opens its page. Each one turns up with a name,
+a fur, a tail and perhaps an accessory of its own. If you would rather have met
+another cat, press *Surprise me*. That button goes away once you leave the page,
+so it can never change a cat you have settled on.
+
+Click a cat to open its page, where you can change:
+
+- **Name**, up to 24 characters. It is on the cat's name tag too.
+- **Fur**: one of six, or your own colours (see below).
+- **Tail**: regular, a bobtail, long, fluffy or curled. Goes with any fur.
+- **Accessory**: none, a collar, a collar with a bell, or a bow tie, in any
+  colour.
+- **Size**, next to the icons on your dock or taskbar: *Small* is 75%, *Normal*
+  the same size and *Large* 130%. A cat that was given a size in pixels in an
+  older version keeps it until you pick another.
+
+**Rehome** lets a cat go, from the list or from its page. For about eight
+seconds you can press *Undo* to get the same cat back. Adopting or rehoming
+another cat, or closing the window, makes it final. Your last cat always stays.
+To be without cats for a while, use *Hide or show the cats*.
+
+If you update from a version where you set how many cats there were, they all
+stay and look as they did. The ones without a name get one.
+
+### Your own fur colours
+
+Pick *Custom* as a cat's fur. It starts from the coat the cat is wearing, so you
+can change one thing and leave the rest. Choose a pattern (plain, stripes,
+points like a siamese, or patches like a calico), then a colour for the fur, the
+markings and the eyes. The belly and the outline are shades of the fur colour.
+If you pick another fur, the cat keeps your custom coat for next time.
+
+## Everything else
+
+The names below are the ones on GNOME. On Windows two are worded differently:
+*Claw at taskbar icons* and *Shake the icon being clawed*.
 
 | Setting | Default | What it does |
 |---|---|---|
-| Cats | 3 | How many cats (1 to 8) |
-| Each cat: name | Cat N | Shown in the settings and on the cat's name tag |
-| Each cat: fur palette | Auto | This cat's fur colour. Auto takes its turn through every palette. Custom lets you pick the pattern and colours |
-| Each cat: tail | Regular | A regular tail, a bobtail, or a long, fluffy or curled one. Goes with any fur |
-| Each cat: accessory | None | A collar, a collar with a bell, or a bow tie, in any colour |
-| Each cat: size | Auto | This cat's size in pixels (16 to 128). Auto matches the dock icons |
+| Season | Automatic | The season the cats dress up for. Automatic follows the calendar. Pick a season to keep it on all year, or turn it off |
+| Christmas: Santa hats | on | Every cat wears a Santa hat |
+| Christmas: snow | on | Snow falls along the bottom of the screen, no higher than the dock or taskbar. It stops while the cats sleep. With a dock on the side of the screen it falls on the dock alone. On Windows it needs the taskbar at the bottom of the screen |
+| New Year: party hats | on | Every cat wears a party hat |
+| New Year: confetti | on | Coloured confetti falls where the snow does, under the same rules |
 | Mouse attraction | 60 | How strongly cats chase the pointer. 0 turns it off |
 | Attraction radius | 260 | How far from the bottom of the screen the pointer still matters |
 | Top speed | 160 | Pixels per second when running |
@@ -29,23 +67,7 @@ The names below are the ones on GNOME. On Windows a few are worded differently:
 | Hungry after | 1800 | Seconds after a meal before a cat is hungry again |
 | Bed / post / bowl positions | Auto | Where each bed, post or bowl stands, as a percent of the screen width |
 | Mouse visits | 120 | Seconds between mice. 0 means no mice |
-| Season | Automatic | The season the cats dress up for. Automatic follows the calendar. Pick a season to keep it on all year, or turn it off |
-| Christmas: Santa hats | on | Every cat wears a Santa hat |
-| Christmas: snow | on | Snow falls along the bottom of the screen, no higher than the dock or taskbar. It stops while the cats sleep. With a dock on the side of the screen it falls on the dock alone. On Windows it needs the taskbar at the bottom of the screen |
-| New Year: party hats | on | Every cat wears a party hat |
-| New Year: confetti | on | Coloured confetti falls where the snow does, under the same rules |
 | Animation frame rate | 12 | Sprite frames per second |
-
-The settings show a small animated preview of what each cat will wear.
-
-## Your own fur colours
-
-Set a cat's fur palette to *Custom*. It starts from the coat the cat is wearing,
-so you can change one thing and leave the rest. Choose a pattern (plain,
-stripes, points like a siamese, or patches like a calico), then a colour for the
-fur, the markings and the eyes. The belly and the outline are shades of the fur
-colour. If you go back to a palette, the cat keeps your custom coat for next
-time.
 
 ## Seasons
 
