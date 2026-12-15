@@ -7,11 +7,21 @@
  */
 
 import {
+	type Coat,
+	DEFAULT_ACCESSORY_COLOUR,
+	formatCoat,
+	PATTERNS,
+	parseCoat,
+} from "../../../core/coat.js";
+import {
 	AUTO_POSITION,
 	BOOL_SETTINGS,
 	CAT_SIZE_MAX,
 	CAT_SIZE_MIN,
+	CHOICE_SETTINGS,
+	CUSTOM_PALETTE,
 	INT_SETTINGS,
+	type SeasonChoice,
 	type Settings,
 } from "../../../core/config.js";
 import {
@@ -21,10 +31,22 @@ import {
 	hasModifier,
 	parseAccelerator,
 } from "../../../core/hotkey.js";
-import { resolveCatPalette } from "../../../core/looks.js";
-import type { SpriteManifest } from "../../../core/sprites.js";
+import {
+	ACCESSORIES,
+	type AccessoryName,
+	formatAccessory,
+	parseAccessory,
+	resolveCatLook,
+	startingCoat,
+} from "../../../core/looks.js";
+import { isChristmas } from "../../../core/season.js";
+import {
+	previewAnimation,
+	type SpriteManifest,
+} from "../../../core/sprites.js";
 import type { SettingsDescription } from "../ipc.js";
 import { SpritePreview } from "./preview.js";
+import { WebSpriteSet } from "./sprites.js";
 
 declare const cats: {
 	onSettings(fn: (settings: Settings) => void): void;
@@ -88,10 +110,37 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 		title: "Show names on hover",
 		hint: "hold the pointer over a cat to see its name",
 	},
+	snow: {
+		title: "Snow at Christmas",
+		hint: "flakes fall just above the taskbar, and stop while the cats are asleep",
+	},
+	season: {
+		title: "Christmas for the cats",
+		hint: "every cat puts on a Santa hat",
+	},
 	social: {
 		title: "Cats play together",
 		hint: "idle cats sometimes chase, play-fight or groom each other",
 	},
+};
+
+const SEASON_LABELS: Record<SeasonChoice, string> = {
+	auto: "Automatic (1 Dec to 6 Jan)",
+	christmas: "Always on",
+	off: "Off",
+};
+
+const PATTERN_LABELS: Record<Coat["pattern"], string> = {
+	plain: "Plain",
+	stripes: "Stripes",
+	points: "Points (siamese)",
+	patches: "Patches (calico)",
+};
+
+const ACCESSORY_LABELS: Record<AccessoryName, string> = {
+	collar: "Collar",
+	bell: "Collar with bell",
+	bow: "Bow tie",
 };
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -103,6 +152,23 @@ function element<K extends keyof HTMLElementTagNameMap>(
 	if (className) node.className = className;
 	if (text !== undefined) node.textContent = text;
 	return node;
+}
+
+/** A drop-down offering `values`, each under its label. */
+function dropDown<T extends string>(
+	values: readonly T[],
+	labels: Record<T, string>,
+): HTMLSelectElement {
+	const select = element("select");
+	for (const value of values)
+		select.appendChild(new Option(labels[value], value));
+	return select;
+}
+
+function colourInput(): HTMLInputElement {
+	const input = element("input");
+	input.type = "color";
+	return input;
 }
 
 function row(
@@ -139,6 +205,14 @@ async function main(): Promise<void> {
 	const description = await cats.describe();
 	const manifest = await cats.manifest();
 	let current = description.settings;
+
+	// The previews need one animation, so they load only that.
+	const { name: previewName, count } = previewAnimation(manifest);
+	const sprites = await WebSpriteSet.load({
+		...manifest,
+		animations: { [previewName]: count },
+		props: {},
+	});
 
 	/** Controls that need updating when settings change elsewhere. */
 	const sync: ((settings: Settings) => void)[] = [];
@@ -199,9 +273,19 @@ async function main(): Promise<void> {
 		form.appendChild(wrapper);
 	}
 
+	const season = dropDown(CHOICE_SETTINGS.season.choices, SEASON_LABELS);
+	season.value = current.season;
+	season.addEventListener("change", () => {
+		cats.apply({ season: season.value as SeasonChoice });
+	});
+	sync.push((settings) => {
+		season.value = settings.season;
+	});
+	form.appendChild(row(LABELS.season.title, LABELS.season.hint, season));
+
 	// -- each cat ----------------------------------------------------------
-	// One block per cat: a name, a palette, a size with an Auto box, and a
-	// preview of what that cat will actually wear. Rebuilt when the count
+	// One block per cat: a name, a palette or a coat of its own, an accessory, a
+	// size with an Auto box, and a preview of what that cat will actually wear. Rebuilt when the count
 	// changes; otherwise every settings echo just refreshes the values.
 	const catRows = (): void => {
 		const section = element("div", "cats");
@@ -221,6 +305,16 @@ async function main(): Promise<void> {
 			title: HTMLElement;
 			name: HTMLInputElement;
 			palette: HTMLSelectElement;
+			pattern: HTMLSelectElement;
+			fur: HTMLInputElement;
+			markings: HTMLInputElement;
+			eyes: HTMLInputElement;
+			accessory: HTMLSelectElement;
+			accessoryColour: HTMLInputElement;
+			/** Shown only while they mean something: see `reflect`. */
+			coatRows: HTMLElement[];
+			markingsRow: HTMLElement;
+			accessoryColourRow: HTMLElement;
 			size: HTMLInputElement;
 			sizeReadout: HTMLElement;
 			auto: HTMLInputElement;
@@ -232,10 +326,29 @@ async function main(): Promise<void> {
 		const commit = (): void => {
 			const catNames = [...current.catNames];
 			const catPalettes = [...current.catPalettes];
+			const catCoats = [...current.catCoats];
+			const catAccessories = [...current.catAccessories];
 			const catSizes = [...current.catSizes];
 			controls.forEach((c, i) => {
 				catNames[i] = c.name.value;
 				catPalettes[i] = c.palette.value;
+				// A coat that is not being worn is kept for when it is again.
+				catCoats[i] =
+					c.palette.value === CUSTOM_PALETTE
+						? formatCoat({
+								pattern: c.pattern.value as Coat["pattern"],
+								fur: c.fur.value,
+								markings: c.markings.value,
+								eyes: c.eyes.value,
+							})
+						: (catCoats[i] ?? "");
+				const accessory = ACCESSORIES.find((a) => a === c.accessory.value);
+				catAccessories[i] = accessory
+					? formatAccessory({
+							name: accessory,
+							colour: c.accessoryColour.value,
+						})
+					: "";
 				catSizes[i] = c.auto.checked ? 0 : Number(c.size.value);
 			});
 			for (let k = 0; k < controls.length; k++) {
@@ -243,16 +356,38 @@ async function main(): Promise<void> {
 				if (catPalettes[k] === undefined) catPalettes[k] = "";
 				if (catSizes[k] === undefined) catSizes[k] = 0;
 			}
-			cats.apply({ catNames, catPalettes, catSizes });
+			cats.apply({
+				catNames,
+				catPalettes,
+				catCoats,
+				catAccessories,
+				catSizes,
+			});
 		};
 
-		const reflect = (c: CatControls, i: number, settings: Settings): void => {
+		const showCoat = (c: CatControls, coat: Coat): void => {
+			c.pattern.value = coat.pattern;
+			c.fur.value = coat.fur;
+			c.markings.value = coat.markings;
+			c.eyes.value = coat.eyes;
+		};
+
+		const looks = (settings: Settings) => {
+			const festive = isChristmas(settings.season, new Date());
+			return controls.map((_, i) =>
+				resolveCatLook(settings, i, description.palettes, festive),
+			);
+		};
+
+		const reflect = (c: CatControls, i: number): void => {
 			c.title.textContent = c.name.value.trim() || `Cat ${i + 1}`;
 			c.size.disabled = c.auto.checked;
 			c.sizeReadout.textContent = c.auto.checked ? "auto" : c.size.value;
-			c.preview.setPalette(
-				resolveCatPalette(settings, i, description.palettes),
-			);
+			const custom = c.palette.value === CUSTOM_PALETTE;
+			for (const wrapper of c.coatRows) wrapper.hidden = !custom;
+			// A plain cat has no markings to colour.
+			c.markingsRow.hidden = !custom || c.pattern.value === "plain";
+			c.accessoryColourRow.hidden = !c.accessory.value;
 		};
 
 		const render = (settings: Settings): void => {
@@ -263,7 +398,7 @@ async function main(): Promise<void> {
 				controls.length = 0;
 				for (let i = 0; i < settings.count; i++) {
 					const block = element("div", "cat");
-					const preview = new SpritePreview(manifest);
+					const preview = new SpritePreview(sprites, previewName);
 					block.appendChild(preview.element);
 
 					const title = element("div", "title");
@@ -279,7 +414,33 @@ async function main(): Promise<void> {
 					palette.appendChild(new Option("Auto", ""));
 					for (const p of description.palettes)
 						palette.appendChild(new Option(p, p));
+					palette.appendChild(new Option("Custom", CUSTOM_PALETTE));
 					block.appendChild(row("Fur palette", undefined, palette));
+
+					const pattern = dropDown(PATTERNS, PATTERN_LABELS);
+					const fur = colourInput();
+					const markings = colourInput();
+					const eyes = colourInput();
+					const markingsRow = row("Markings", undefined, markings);
+					const coatRows = [
+						row("Pattern", undefined, pattern),
+						row("Fur", "the belly and outline are shades of it", fur),
+						markingsRow,
+						row("Eyes", undefined, eyes),
+					];
+					block.append(...coatRows);
+
+					const accessory = dropDown(ACCESSORIES, ACCESSORY_LABELS);
+					accessory.insertBefore(new Option("None", ""), accessory.firstChild);
+					block.appendChild(row("Accessory", undefined, accessory));
+					const accessoryColour = colourInput();
+					accessoryColour.value = DEFAULT_ACCESSORY_COLOUR;
+					const accessoryColourRow = row(
+						"Accessory colour",
+						undefined,
+						accessoryColour,
+					);
+					block.appendChild(accessoryColourRow);
 
 					const size = element("input");
 					size.type = "range";
@@ -309,22 +470,51 @@ async function main(): Promise<void> {
 						title,
 						name,
 						palette,
+						pattern,
+						fur,
+						markings,
+						eyes,
+						accessory,
+						accessoryColour,
+						coatRows,
+						markingsRow,
+						accessoryColourRow,
 						size,
 						sizeReadout,
 						auto: autoBox,
 						preview,
 					};
 					name.addEventListener("input", () => {
-						reflect(c, i, current);
+						reflect(c, i);
 						commit();
 					});
-					palette.addEventListener("change", commit);
+					palette.addEventListener("change", () => {
+						// `current` still holds the palette it is changing from.
+						if (palette.value === CUSTOM_PALETTE)
+							showCoat(c, startingCoat(current, i, description.palettes));
+						reflect(c, i);
+						commit();
+					});
+					// "change", not "input": the colour picker fires that on every
+					// move, and each colour passed over would be composed.
+					for (const control of [
+						pattern,
+						fur,
+						markings,
+						eyes,
+						accessory,
+						accessoryColour,
+					])
+						control.addEventListener("change", () => {
+							reflect(c, i);
+							commit();
+						});
 					size.addEventListener("input", () => {
-						reflect(c, i, current);
+						reflect(c, i);
 						commit();
 					});
 					autoBox.addEventListener("change", () => {
-						reflect(c, i, current);
+						reflect(c, i);
 						commit();
 					});
 					controls.push(c);
@@ -335,11 +525,25 @@ async function main(): Promise<void> {
 				// Only touch the field when it differs, or the caret jumps.
 				if (c.name.value !== name) c.name.value = name;
 				const palette = settings.catPalettes[i] ?? "";
-				c.palette.value = description.palettes.includes(palette) ? palette : "";
+				const coat =
+					palette === CUSTOM_PALETTE
+						? parseCoat(settings.catCoats[i] ?? "")
+						: null;
+				if (coat) showCoat(c, coat);
+				c.palette.value =
+					coat || description.palettes.includes(palette) ? palette : "";
+				const worn = parseAccessory(settings.catAccessories[i] ?? "");
+				c.accessory.value = worn?.name ?? "";
+				if (worn) c.accessoryColour.value = worn.colour;
 				const size = settings.catSizes[i] ?? 0;
 				c.auto.checked = size === 0;
 				if (size) c.size.value = String(size);
-				reflect(c, i, settings);
+				reflect(c, i);
+			});
+			const worn = looks(settings);
+			sprites.wear(worn);
+			controls.forEach((c, i) => {
+				c.preview.setLook(worn[i]?.key ?? "");
 			});
 		};
 		render(current);

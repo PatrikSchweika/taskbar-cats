@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	accessoryPath,
 	eachPropFrame,
 	FrameTable,
 	isSpriteManifest,
 	PREVIEW_FRAME_MS,
 	parseManifest,
-	previewFrames,
+	previewAnimation,
 	propFramePath,
 } from "../../src/core/sprites.ts";
 
@@ -95,31 +96,39 @@ describe("FrameTable", () => {
 	});
 });
 
-describe("previewFrames", () => {
-	it("lists the walk cycle for a palette, in order", () => {
+describe("previewAnimation", () => {
+	it("walks", () => {
 		const manifest = { palettes: ["a"], animations: { idle: 2, walk: 3 } };
-		assert.deepEqual(previewFrames(manifest, "a"), [
-			"a/walk_0.svg",
-			"a/walk_1.svg",
-			"a/walk_2.svg",
-		]);
+		assert.deepEqual(previewAnimation(manifest), { name: "walk", count: 3 });
 	});
 
 	it("falls back to idle when the animation is missing", () => {
-		assert.deepEqual(previewFrames(MANIFEST, "b", "dance"), [
-			"b/idle_0.svg",
-			"b/idle_1.svg",
-		]);
+		assert.deepEqual(previewAnimation(MANIFEST, "dance"), {
+			name: "idle",
+			count: 2,
+		});
 	});
 
-	it("is empty for a manifest with neither", () => {
-		assert.deepEqual(
-			previewFrames({ palettes: ["a"], animations: {} }, "a"),
-			[],
-		);
+	it("has nothing to show for a manifest with neither", () => {
+		assert.equal(previewAnimation({ palettes: [], animations: {} }).count, 0);
 	});
 
 	it("plays at 8 frames a second", () => {
 		assert.equal(PREVIEW_FRAME_MS, 125);
+	});
+});
+
+describe("accessories in the manifest", () => {
+	it("are optional, and a list of names", () => {
+		assert.equal(isSpriteManifest({ ...MANIFEST, accessories: ["a"] }), true);
+		assert.equal(isSpriteManifest({ ...MANIFEST, accessories: "a" }), false);
+		assert.equal(isSpriteManifest({ ...MANIFEST, accessories: [1] }), false);
+	});
+
+	it("live apart from the palettes", () => {
+		assert.equal(
+			accessoryPath("collar", "walk", 2),
+			"accessories/collar/walk_2.svg",
+		);
 	});
 });

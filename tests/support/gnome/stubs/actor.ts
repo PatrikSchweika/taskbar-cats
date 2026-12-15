@@ -14,6 +14,8 @@ export class FakeActor {
 	scale_x = 1;
 	x = 0;
 	y = 0;
+	translation_x = 0;
+	translation_y = 0;
 	width = 0;
 	height = 0;
 	icon_size = 0;

@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta
 			http-equiv="Content-Security-Policy"
-			content="default-src 'none'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'"
+			content="default-src 'none'; img-src 'self' data:; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'"
 		/>
 		<title>Taskbar Cats</title>
 		<style>
@@ -59,6 +59,16 @@
 				transform-origin: 50% 50%;
 				/* Pixel art: never smooth it. */
 				image-rendering: pixelated;
+				will-change: transform;
+				pointer-events: none;
+			}
+
+			/* A snowflake; the code sizes it, as they are not all the same. */
+			.flake {
+				position: absolute;
+				top: 0;
+				left: 0;
+				background: #f4f9ff;
 				will-change: transform;
 				pointer-events: none;
 			}

@@ -4,6 +4,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import type { CatView } from "../../core/types.js";
 import { GnomeCatView } from "./catView.js";
+import { GnomeFlakeView } from "./flakeView.js";
 import { GnomeLabelView } from "./labelView.js";
 
 /** Where a press on a piece of furniture landed, in stage pixels. */
@@ -108,6 +109,13 @@ export class CatLayer {
 	createLabelView(): GnomeLabelView {
 		const view = new GnomeLabelView();
 		this.actor.add_child(view.actor);
+		return view;
+	}
+
+	/** A snowflake, behind the cats and furniture and in front of the dock. */
+	createFlakeView(size: number): GnomeFlakeView {
+		const view = new GnomeFlakeView(size);
+		this.actor.insert_child_at_index(view.actor, 0);
 		return view;
 	}
 

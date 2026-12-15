@@ -21,6 +21,7 @@ import {
 import { defaultSettings, type Settings } from "../../../core/config.js";
 import type { Layout, SpriteManifest } from "../ipc.js";
 import { DomCatView } from "./catView.js";
+import { DomFlakeView } from "./flakeView.js";
 import { DomLabelView } from "./labelView.js";
 import { WebSpriteSet } from "./sprites.js";
 
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
 		},
 		createToyView: () => new DomCatView(stage, { behind: true }),
 		createLabelView: () => new DomLabelView(tags),
+		createFlakeView: (size) => new DomFlakeView(stage, size),
 	});
 	const pointer = new PointerTracker();
 

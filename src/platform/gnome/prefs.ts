@@ -6,15 +6,24 @@ import Gtk from "gi://Gtk";
 
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 import {
+	DEFAULT_ACCESSORY_COLOUR,
+	formatCoat,
+	parseCoat,
+} from "../../core/coat.js";
+import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
 	CAT_SIZE_MAX,
 	CAT_SIZE_MIN,
 	CAT_SIZES_KEY,
+	CHOICE_SETTINGS,
+	CUSTOM_PALETTE,
 	HOTKEY_KEY,
 	normalizeCatSizes,
+	normalizeChoice,
 	normalizePositions,
 	normalizeStringList,
+	type SeasonChoice,
 	STRING_LIST_SETTINGS,
 } from "../../core/config.js";
 import {
@@ -22,8 +31,34 @@ import {
 	hasModifier,
 	parseAccelerator,
 } from "../../core/hotkey.js";
-import { resolveCatPalette } from "../../core/looks.js";
+import {
+	ACCESSORIES,
+	type AccessoryName,
+	formatAccessory,
+	parseAccessory,
+	resolveCatLook,
+	startingCoat,
+} from "../../core/looks.js";
+import { isChristmas } from "../../core/season.js";
+import { CoatRows, ColourButton } from "./coatRows.js";
 import { loadManifest, SpritePreview } from "./preview.js";
+
+const ACCESSORY_LABELS: Record<AccessoryName, string> = {
+	collar: "Collar",
+	bell: "Collar with bell",
+	bow: "Bow tie",
+};
+
+const SEASON_LABELS: Record<SeasonChoice, string> = {
+	auto: "Automatic (1 Dec to 6 Jan)",
+	christmas: "Always on",
+	off: "Off",
+};
+
+function season(settings: Gio.Settings): SeasonChoice {
+	const spec = CHOICE_SETTINGS.season;
+	return normalizeChoice(settings.get_string(spec.key), spec);
+}
 
 function spinRow(
 	settings: Gio.Settings,
@@ -83,6 +118,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		page.add(colony);
 		colony.add(spinRow(settings, "cat-count", "Cats", null, 1, 8));
 		page.add(this._catsGroup(settings, palettes, preview));
+		page.add(this._christmasGroup(settings));
 
 		// -- Behaviour ------------------------------------------------------
 		const behaviour = new Adw.PreferencesGroup({
@@ -403,8 +439,9 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 	}
 
 	/**
-	 * One expander per cat, following the cat count: a name, a palette, a size
-	 * with an Auto switch, and a preview of what the cat will wear. Entries
+	 * One expander per cat, following the cat count: a name, a palette or a coat
+	 * of its own, an accessory, a size with an Auto switch, and a preview of
+	 * what the cat will wear. Entries
 	 * beyond the current count are kept in the arrays so a cat that comes back
 	 * gets its old settings.
 	 */
@@ -425,13 +462,24 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			normalizeStringList(
 				settings.get_strv(STRING_LIST_SETTINGS.catPalettes.key),
 			);
+		const catCoats = (): string[] =>
+			normalizeStringList(settings.get_strv(STRING_LIST_SETTINGS.catCoats.key));
+		const catAccessories = (): string[] =>
+			normalizeStringList(
+				settings.get_strv(STRING_LIST_SETTINGS.catAccessories.key),
+			);
 		const sizes = (): number[] =>
 			normalizeCatSizes(settings.get_value(CAT_SIZES_KEY).deepUnpack());
+		/** "Custom" comes after Auto and every palette. */
+		const customIndex = palettes.length + 1;
 
 		interface CatRow {
 			row: Adw.ExpanderRow;
 			name: Adw.EntryRow;
 			palette: Adw.ComboRow;
+			coat: CoatRows;
+			accessory: Adw.ComboRow;
+			accessoryColour: ColourButton;
 			size: Gtk.SpinButton;
 			auto: Gtk.Switch;
 			picture: SpritePreview | null;
@@ -443,10 +491,24 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			if (rebuilding) return;
 			const n = names();
 			const p = catPalettes();
+			const c = catCoats();
+			const a = catAccessories();
 			const s = sizes();
 			rows.forEach((r, i) => {
 				n[i] = r.name.text ?? "";
-				p[i] = r.palette.selected > 0 ? palettes[r.palette.selected - 1] : "";
+				const custom = r.palette.selected === customIndex;
+				p[i] = custom
+					? CUSTOM_PALETTE
+					: (palettes[r.palette.selected - 1] ?? "");
+				// A coat that is not being worn is kept for when it is again.
+				c[i] = custom ? formatCoat(r.coat.coat) : (c[i] ?? "");
+				const accessory = ACCESSORIES[r.accessory.selected - 1];
+				a[i] = accessory
+					? formatAccessory({
+							name: accessory,
+							colour: r.accessoryColour.colour,
+						})
+					: "";
 				s[i] = r.auto.active ? 0 : Math.round(r.size.value);
 			});
 			for (let k = 0; k < rows.length; k++) {
@@ -455,14 +517,22 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				if (s[k] === undefined) s[k] = 0;
 			}
 			settings.set_strv(STRING_LIST_SETTINGS.catNames.key, n);
+			// Before the palettes, so a cat turned custom finds its coat there.
+			settings.set_strv(STRING_LIST_SETTINGS.catCoats.key, c);
+			settings.set_strv(STRING_LIST_SETTINGS.catAccessories.key, a);
 			settings.set_strv(STRING_LIST_SETTINGS.catPalettes.key, p);
 			settings.set_value(CAT_SIZES_KEY, new GLib.Variant("ai", s));
 		};
 
 		const refreshPreviews = (): void => {
-			const view = { catPalettes: catPalettes() };
+			const view = {
+				catPalettes: catPalettes(),
+				catCoats: catCoats(),
+				catAccessories: catAccessories(),
+			};
+			const festive = isChristmas(season(settings), new Date());
 			rows.forEach((r, i) => {
-				r.picture?.setPalette(resolveCatPalette(view, i, palettes));
+				r.picture?.setLook(resolveCatLook(view, i, palettes, festive));
 			});
 		};
 
@@ -472,6 +542,8 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 			rows.length = 0;
 			const n = names();
 			const p = catPalettes();
+			const coats = catCoats();
+			const accessories = catAccessories();
 			const s = sizes();
 			const count = settings.get_int("cat-count");
 			for (let i = 0; i < count; i++) {
@@ -486,14 +558,60 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 
 				const palette = new Adw.ComboRow({
 					title: "Fur palette",
-					model: Gtk.StringList.new(["Auto", ...palettes]),
-					selected: Math.max(0, palettes.indexOf(p[i] ?? "") + 1),
+					model: Gtk.StringList.new(["Auto", ...palettes, "Custom"]),
+					selected:
+						p[i] === CUSTOM_PALETTE && parseCoat(coats[i] ?? "")
+							? customIndex
+							: Math.max(0, palettes.indexOf(p[i] ?? "") + 1),
 				});
-				palette.connect("notify::selected", () => {
+				const redress = (): void => {
 					commit();
 					refreshPreviews();
+				};
+				const coatNow = () =>
+					startingCoat(
+						{ catPalettes: catPalettes(), catCoats: catCoats() },
+						i,
+						palettes,
+					);
+				const coat = new CoatRows(coatNow(), redress);
+				coat.setVisible(palette.selected === customIndex);
+				palette.connect("notify::selected", () => {
+					const custom = palette.selected === customIndex;
+					// Read before committing, while the old palette is still stored.
+					if (custom) coat.coat = coatNow();
+					coat.setVisible(custom);
+					redress();
 				});
 				row.add_row(palette);
+				for (const coatRow of coat.rows) row.add_row(coatRow);
+
+				const worn = parseAccessory(accessories[i] ?? "");
+				const accessory = new Adw.ComboRow({
+					title: "Accessory",
+					model: Gtk.StringList.new([
+						"None",
+						...ACCESSORIES.map((name) => ACCESSORY_LABELS[name]),
+					]),
+					selected: worn ? ACCESSORIES.indexOf(worn.name) + 1 : 0,
+				});
+				const accessoryColour = new ColourButton(
+					"Accessory colour",
+					worn?.colour ?? DEFAULT_ACCESSORY_COLOUR,
+					redress,
+				);
+				const accessoryRow = new Adw.ActionRow({
+					title: "Accessory colour",
+					activatable_widget: accessoryColour.widget,
+					visible: worn !== null,
+				});
+				accessoryRow.add_suffix(accessoryColour.widget);
+				accessory.connect("notify::selected", () => {
+					accessoryRow.visible = accessory.selected > 0;
+					redress();
+				});
+				row.add_row(accessory);
+				row.add_row(accessoryRow);
 
 				const own = s[i] ?? 0;
 				const size = new Gtk.SpinButton({
@@ -536,7 +654,17 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				const picture = preview();
 				if (picture) row.add_prefix(picture.widget);
 
-				rows.push({ row, name, palette, size, auto, picture });
+				rows.push({
+					row,
+					name,
+					palette,
+					coat,
+					accessory,
+					accessoryColour,
+					size,
+					auto,
+					picture,
+				});
 				group.add(row);
 			}
 			rebuilding = false;
@@ -545,6 +673,39 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 
 		rebuild();
 		settings.connect("changed::cat-count", rebuild);
+		settings.connect(`changed::${CHOICE_SETTINGS.season.key}`, refreshPreviews);
+		return group;
+	}
+
+	/** When the hats and the snow come out. */
+	private _christmasGroup(settings: Gio.Settings): Adw.PreferencesGroup {
+		const group = new Adw.PreferencesGroup({ title: "Christmas" });
+		const { key, choices } = CHOICE_SETTINGS.season;
+		const when = new Adw.ComboRow({
+			title: "Christmas for the cats",
+			subtitle: "Every cat puts on a Santa hat.",
+			model: Gtk.StringList.new(choices.map((c) => SEASON_LABELS[c])),
+			selected: choices.indexOf(season(settings)),
+		});
+		const snow = switchRow(
+			settings,
+			"snow",
+			"Snow",
+			"Flakes fall just above the dock. They stop while the cats are asleep.",
+		);
+		const sync = (): void => {
+			when.selected = choices.indexOf(season(settings));
+			snow.sensitive = season(settings) !== "off";
+		};
+		when.connect("notify::selected", () => {
+			const choice = choices[when.selected];
+			if (choice && choice !== season(settings))
+				settings.set_string(key, choice);
+		});
+		settings.connect(`changed::${key}`, sync);
+		sync();
+		group.add(when);
+		group.add(snow);
 		return group;
 	}
 

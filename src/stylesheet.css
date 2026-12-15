@@ -57,3 +57,8 @@
 	border-radius: 4px;
 	padding: 1px 6px;
 }
+
+/* A snowflake. Its size comes from the code: they are not all the same. */
+.taskbar-cats-flake {
+	background-color: #f4f9ff;
+}

@@ -1,8 +1,11 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 
+import type { Look } from "../../core/looks.js";
 import { FrameTable, parseManifest } from "../../core/sprites.js";
 import type { SpriteSource } from "../../core/types.js";
+import { Wardrobe } from "../../core/wardrobe.js";
+import { lookFiles } from "./lookFiles.js";
 
 /**
  * Loads the generated sprite frames and hands out Gio.FileIcons.
@@ -14,6 +17,8 @@ import type { SpriteSource } from "../../core/types.js";
  */
 export class SpriteSet implements SpriteSource {
 	private readonly _table: FrameTable<Gio.Icon>;
+	private readonly _wardrobe: Wardrobe<Gio.Icon>;
+	private readonly _composing = new Gio.Cancellable();
 
 	constructor(extensionPath: string) {
 		const root = GLib.build_filenamev([extensionPath, "assets", "cats"]);
@@ -30,6 +35,11 @@ export class SpriteSet implements SpriteSource {
 				Gio.File.new_for_path(GLib.build_filenamev([root, relative])),
 			),
 		);
+		this._wardrobe = new Wardrobe(
+			this._table,
+			lookFiles(root, this._composing),
+			(e) => logError(e as Error, "taskbar-cats: cannot dress a cat"),
+		);
 	}
 
 	get palettes(): readonly string[] {
@@ -40,8 +50,12 @@ export class SpriteSet implements SpriteSource {
 		return this._table.animations;
 	}
 
-	frames(palette: string, animation: string): readonly Gio.Icon[] {
-		return this._table.frames(palette, animation);
+	wear(looks: readonly Look[]): void {
+		this._wardrobe.wear(looks);
+	}
+
+	frames(look: string, animation: string): readonly Gio.Icon[] {
+		return this._wardrobe.frames(look, animation);
 	}
 
 	propFrames(name: string): readonly Gio.Icon[] {
@@ -49,6 +63,8 @@ export class SpriteSet implements SpriteSource {
 	}
 
 	destroy(): void {
+		this._wardrobe.destroy();
+		this._composing.cancel();
 		this._table.destroy();
 	}
 }

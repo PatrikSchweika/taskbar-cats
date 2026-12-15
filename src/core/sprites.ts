@@ -106,20 +106,15 @@ export function* eachPropFrame(
 export const PREVIEW_FRAME_MS = 125;
 
 /**
- * The frames a settings preview loops through for one palette. Walk is the
- * animation that reads as "a cat" at a glance; idle stands in when a manifest
- * has no walk.
+ * The animation a settings preview loops through. Walk is the one that reads as
+ * "a cat" at a glance; idle stands in when a manifest has no walk.
  */
-export function previewFrames(
+export function previewAnimation(
 	manifest: SpriteManifest,
-	palette: string,
 	animation = "walk",
-): string[] {
+): { name: string; count: number } {
 	const name = manifest.animations[animation] ? animation : FALLBACK_ANIMATION;
-	const count = manifest.animations[name] ?? 0;
-	return Array.from({ length: count }, (_, frame) =>
-		framePath(palette, name, frame),
-	);
+	return { name, count: manifest.animations[name] ?? 0 };
 }
 
 /**

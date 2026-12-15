@@ -13,7 +13,7 @@ import {
 } from "../../support/gnome/env.ts";
 import type { FakeActor } from "../../support/gnome/stubs/actor.ts";
 import Clutter from "../../support/gnome/stubs/Clutter.ts";
-import { Settings } from "../../support/gnome/stubs/Gio.ts";
+import { __written, Settings } from "../../support/gnome/stubs/Gio.ts";
 import GLib from "../../support/gnome/stubs/GLib.ts";
 import * as Main from "../../support/gnome/stubs/shellMain.ts";
 
@@ -49,6 +49,11 @@ const DEFAULTS: Record<string, unknown> = {
 	"toggle-hotkey": ["<Control><Alt>c"],
 	"arrange-mode": false,
 	"name-tags": true,
+	"cat-coats": [],
+	"cat-accessories": [],
+	// Not "auto": the suite has to pass in December too.
+	season: "off",
+	snow: true,
 };
 
 interface Harness {
@@ -90,6 +95,12 @@ function catActors(): FakeActor[] {
 	return layerChildren().filter((c) =>
 		c.has_style_class_name("taskbar-cats-cat"),
 	);
+}
+
+/** Long enough for every look being composed to be done. */
+async function composed(): Promise<void> {
+	for (let i = 0; i < 10; i++)
+		await new Promise((resolve) => setImmediate(resolve));
 }
 
 /** The beds, posts and mice currently parented into the overlay. */
@@ -315,6 +326,41 @@ describe("TaskbarCatsExtension", () => {
 			assert.match(worn[1], /\/siamese\//);
 		});
 
+		it("dresses a cat in its own colours, hat and collar, live", async () => {
+			const { ext, settings } = enableExtension({
+				"cat-count": 1,
+				"cat-coats": ["stripes #112233 #445566 #778899"],
+			});
+			tick(2);
+			settings.__change("cat-palettes", ["custom"]);
+			settings.__change("cat-accessories", ["collar #00ff00"]);
+			settings.__change("season", "christmas");
+			const shown = () =>
+				String(
+					(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path,
+				);
+			assert.match(shown(), /\/black\//, "keeps its coat until then");
+			await composed();
+			tick(10);
+			assert.match(
+				shown(),
+				/^\/run\/user\/1000\/taskbar-cats\/stripes-112233-445566-778899\+collar-00ff00\+santa-hat\/\w+_\d\.svg$/,
+			);
+			const svg = __written().get(shown()) ?? "";
+			assert.ok(svg.includes("#112233") && svg.includes("#00ff00"));
+			assert.deepEqual(testEnv().loggedErrors, []);
+			ext.disable();
+		});
+
+		it("gives up on a look quietly when it is disabled meanwhile", async () => {
+			const { ext } = enableExtension({ season: "christmas" });
+			ext.disable();
+			__written().clear();
+			await composed();
+			assert.equal(__written().size, 0);
+			assert.deepEqual(testEnv().loggedErrors, []);
+		});
+
 		it("matches the dock's logical icon size when set to auto", () => {
 			// Regression: measuring the icon's stage height made cats
 			// scale-factor times too big on HiDPI.
@@ -323,6 +369,47 @@ describe("TaskbarCatsExtension", () => {
 			tick(2);
 			for (const cat of catActors())
 				assert.equal((cat as { icon_size: number }).icon_size, 48);
+		});
+	});
+
+	describe("snow", () => {
+		const flakes = () =>
+			layerChildren().filter((c) =>
+				c.has_style_class_name("taskbar-cats-flake"),
+			);
+
+		it("falls behind the cats and never takes the mouse", () => {
+			const { ext } = enableExtension({ season: "christmas" });
+			tick(60);
+			assert.ok(flakes().length > 0);
+			assert.deepEqual(reactiveActors(), []);
+			assert.deepEqual(tracked(), []);
+			const children = layerChildren();
+			const highest = Math.max(...flakes().map((f) => children.indexOf(f)));
+			const lowest = Math.min(...catActors().map((c) => children.indexOf(c)));
+			assert.ok(highest < lowest);
+			ext.disable();
+		});
+
+		it("leaves the mouse alone while the furniture is arranged", () => {
+			const { ext, settings } = enableExtension({
+				season: "christmas",
+				"bed-count": 1,
+			});
+			settings.__change("arrange-mode", true);
+			tick(60);
+			assert.ok(flakes().length > 0);
+			assert.ok(flakes().every((f) => !f.reactive));
+			ext.disable();
+		});
+
+		it("stops for its own switch", () => {
+			const { ext, settings } = enableExtension({ season: "christmas" });
+			tick(60);
+			settings.__change("snow", false);
+			tick(600);
+			assert.equal(flakes().length, 0);
+			ext.disable();
 		});
 	});
 
