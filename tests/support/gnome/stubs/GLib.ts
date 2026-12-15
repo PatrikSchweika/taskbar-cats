@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 
 /** Pending timeouts, driven manually by tests rather than by real time. */
@@ -26,14 +25,6 @@ export const SOURCE_REMOVE = false;
  */
 export function build_filenamev(parts: string[]): string {
 	return posix.join(...parts.map((p) => p.split("\\").join("/")));
-}
-
-export function file_get_contents(path: string): [boolean, Uint8Array] {
-	try {
-		return [true, new Uint8Array(readFileSync(path))];
-	} catch {
-		return [false, new Uint8Array()];
-	}
 }
 
 export function get_user_runtime_dir(): string {
@@ -121,7 +112,6 @@ export default {
 	Error: GLibError,
 	Variant,
 	build_filenamev,
-	file_get_contents,
 	get_monotonic_time,
 	get_user_runtime_dir,
 	timeout_add,

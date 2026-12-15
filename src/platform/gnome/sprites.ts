@@ -2,7 +2,11 @@ import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 
 import type { Look } from "../../core/looks.js";
-import { FrameTable, parseManifest } from "../../core/sprites.js";
+import {
+	FrameTable,
+	parseManifest,
+	type SpriteManifest,
+} from "../../core/sprites.js";
 import type { SpriteSource } from "../../core/types.js";
 import { Wardrobe } from "../../core/wardrobe.js";
 import { lookFiles } from "./lookFiles.js";
@@ -20,16 +24,36 @@ export class SpriteSet implements SpriteSource {
 	private readonly _wardrobe: Wardrobe<Gio.Icon>;
 	private readonly _composing = new Gio.Cancellable();
 
-	constructor(extensionPath: string) {
+	/**
+	 * Read the manifest without blocking the shell, then hand over the sprites.
+	 *
+	 * `done` is never called once `cancellable` is cancelled, nor if the
+	 * manifest cannot be read, which is logged instead.
+	 */
+	static load(
+		extensionPath: string,
+		cancellable: Gio.Cancellable,
+		done: (sprites: SpriteSet) => void,
+	): void {
 		const root = GLib.build_filenamev([extensionPath, "assets", "cats"]);
 		const manifestPath = GLib.build_filenamev([root, "manifest.json"]);
-		const [ok, bytes] = GLib.file_get_contents(manifestPath);
-		if (!ok) throw new Error(`taskbar-cats: cannot read ${manifestPath}`);
+		const file = Gio.File.new_for_path(manifestPath);
+		file.load_contents_async(cancellable, (_file, result) => {
+			if (cancellable.is_cancelled()) return;
+			let sprites: SpriteSet;
+			try {
+				const [, bytes] = file.load_contents_finish(result);
+				const text = new TextDecoder().decode(bytes);
+				sprites = new SpriteSet(root, parseManifest(text, manifestPath));
+			} catch (e) {
+				logError(e as Error, `taskbar-cats: cannot load ${manifestPath}`);
+				return;
+			}
+			done(sprites);
+		});
+	}
 
-		const manifest = parseManifest(
-			new TextDecoder().decode(bytes),
-			manifestPath,
-		);
+	private constructor(root: string, manifest: SpriteManifest) {
 		this._table = new FrameTable(manifest, (relative) =>
 			Gio.FileIcon.new(
 				Gio.File.new_for_path(GLib.build_filenamev([root, relative])),

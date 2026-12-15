@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs";
 
 type SettingsHandler = (settings: unknown, key: string) => void;
 
-type AsyncReady = (source: File, result: () => unknown) => void;
-
 /** Every file written through the stub, by path: nothing reaches the disk. */
 const written = new Map<string, string>();
 export function __written(): Map<string, string> {
@@ -26,10 +24,13 @@ export class Cancellable {
 	}
 }
 
-/**
- * The async calls finish on a later turn of the loop, as they do in GLib, and
- * `_finish` throws whatever went wrong. The result is the outcome itself.
- */
+/** The "result" is just the cancellable: a cancelled call throws, as in GIO. */
+type AsyncResult = Cancellable | null;
+type AsyncReady = (file: File, result: AsyncResult) => void;
+
+/** Reads and writes in flight. GIO never calls back before returning to the main loop. */
+let pendingIO: (() => void)[] = [];
+
 export class File {
 	path: string;
 	constructor(path: string) {
@@ -38,48 +39,44 @@ export class File {
 	static new_for_path(path: string): File {
 		return new File(path);
 	}
-	private _later<T>(
-		cancellable: Cancellable | null,
-		done: AsyncReady,
-		work: () => T,
-	): void {
-		setImmediate(() =>
-			done(this, () => {
-				if (cancellable?.is_cancelled()) throw new Error("cancelled");
-				return work();
-			}),
-		);
+	private _start(cancellable: AsyncResult, done: AsyncReady): void {
+		pendingIO.push(() => done(this, cancellable));
 	}
-	load_contents_async(cancellable: Cancellable | null, done: AsyncReady): void {
-		this._later(cancellable, done, () => readFileSync(this.path));
+	private _throwIfCancelled(result: AsyncResult): void {
+		if (result?.is_cancelled()) throw new Error("Operation was cancelled");
 	}
-	load_contents_finish(result: () => Uint8Array): [boolean, Uint8Array] {
-		return [true, new Uint8Array(result())];
+	load_contents_async(cancellable: AsyncResult, done: AsyncReady): void {
+		this._start(cancellable, done);
 	}
+	load_contents_finish(result: AsyncResult): [boolean, Uint8Array, string] {
+		this._throwIfCancelled(result);
+		return [true, new Uint8Array(readFileSync(this.path)), ""];
+	}
+	private _writing = "";
 	replace_contents_bytes_async(
 		bytes: { data: Uint8Array },
 		_etag: string | null,
 		_backup: boolean,
 		_flags: number,
-		cancellable: Cancellable | null,
+		cancellable: AsyncResult,
 		done: AsyncReady,
 	): void {
-		this._later(cancellable, done, () => {
-			written.set(this.path, new TextDecoder().decode(bytes.data));
-		});
+		this._writing = new TextDecoder().decode(bytes.data);
+		this._start(cancellable, done);
 	}
-	replace_contents_finish(result: () => void): void {
-		result();
+	replace_contents_finish(result: AsyncResult): void {
+		this._throwIfCancelled(result);
+		written.set(this.path, this._writing);
 	}
 	make_directory_async(
 		_priority: number,
-		cancellable: Cancellable | null,
+		cancellable: AsyncResult,
 		done: AsyncReady,
 	): void {
-		this._later(cancellable, done, () => {});
+		this._start(cancellable, done);
 	}
-	make_directory_finish(result: () => void): void {
-		result();
+	make_directory_finish(result: AsyncResult): void {
+		this._throwIfCancelled(result);
 	}
 }
 
@@ -160,6 +157,25 @@ export class Settings {
 	}
 }
 
+/** Test control: finish everything in flight, as the main loop would. */
+export function __finishReads(): void {
+	const pending = pendingIO;
+	pendingIO = [];
+	for (const finish of pending) finish();
+}
+/** Test control: the same, and whatever that starts in turn, until it is quiet. */
+export async function __finishIO(): Promise<void> {
+	do {
+		__finishReads();
+		await new Promise((resolve) => setImmediate(resolve));
+	} while (pendingIO.length > 0);
+}
+/** Test control: forget reads and writes left over from an earlier test. */
+export function __reset(): void {
+	pendingIO = [];
+	written.clear();
+}
+
 export default {
 	Cancellable,
 	File,
@@ -169,4 +185,6 @@ export default {
 	Settings,
 	SettingsBindFlags,
 	io_error_quark,
+	__finishReads,
+	__reset,
 };

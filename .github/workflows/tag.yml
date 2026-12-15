@@ -1,0 +1,73 @@
+name: Tag
+
+# The version in package.json is the release. Once CI has passed on main, this
+# tags that commit if its version has no tag yet and starts release.yml on the
+# tag. Merging a version bump is all it takes, and every other merge finds the
+# tag already there and does nothing.
+on:
+  # Matches ci.yml by its `name`, so renaming that workflow stops releases.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  # Pushing the tag.
+  contents: write
+  # Starting release.yml.
+  actions: write
+
+jobs:
+  tag:
+    name: Tag a new version
+    # The branch filter above looks only at the branch's name, which a pull
+    # request from a fork's own main also matches. Only a push is a merge.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    # Two merges in quick succession must not race for one tag. On the job
+    # rather than the workflow, so that a run skipped by the condition above
+    # cannot displace one that is waiting here to tag.
+    concurrency:
+      group: tag
+      cancel-in-progress: false
+    steps:
+      # The commit CI tested. Left alone, this would check out whatever main
+      # has moved on to since.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      # Whether the tag exists is the question, not whether this commit changed
+      # package.json: CI cancels a run on main when a newer merge arrives, so
+      # the bump's own run may never finish and a later commit has to pick the
+      # version up.
+      #
+      # release.yml has to be started by hand because GitHub ignores a tag
+      # pushed with the built-in token, to stop workflows triggering each other
+      # forever. workflow_dispatch is exempt, and dispatching on the tag gives
+      # release.yml the same github.ref as a pushed tag would.
+      #
+      # If that start fails the tag is already public, and running this again
+      # would see it and stop. The error therefore says how to finish the job.
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          # Assigned on its own so that a failed lookup fails the step instead
+          # of passing for a missing tag.
+          existing=$(git ls-remote origin "refs/tags/$tag")
+          if [ -n "$existing" ]; then
+            echo "$tag already exists, nothing to release"
+            exit 0
+          fi
+          echo "tagging $HEAD_SHA as $tag"
+          git tag "$tag" "$HEAD_SHA"
+          git push origin "refs/tags/$tag"
+          if ! gh workflow run release.yml --ref "$tag"; then
+            echo "::error::$tag was pushed but its release did not start. Re-running this job will not help; run: gh workflow run release.yml --ref $tag"
+            exit 1
+          fi

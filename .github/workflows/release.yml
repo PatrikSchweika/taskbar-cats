@@ -13,8 +13,15 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # A dry run: builds and uploads everything as workflow artifacts without
-  # touching a release, so the packaging can be exercised without cutting one.
+  # What this does depends on the ref it is started on.
+  #
+  # On a branch it is a dry run: builds and uploads everything as workflow
+  # artifacts without touching a release, so the packaging can be exercised
+  # without cutting one.
+  #
+  # On a v* tag it publishes, exactly as pushing that tag would. That is how
+  # tag.yml starts it, since a tag pushed by a workflow does not set off the
+  # trigger above.
   workflow_dispatch:
 
 permissions:

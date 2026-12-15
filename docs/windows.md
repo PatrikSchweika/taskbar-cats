@@ -167,9 +167,10 @@ Configuration is in [electron-builder.yml](../electron-builder.yml). Output and
 resource folders are changed from the defaults so they do not collide with the
 GNOME build, which already uses `build/` and `dist/`.
 
-A release is made by pushing a `v*` tag. GitHub Actions builds x64 and ARM64,
-checks that the native helper is in the output, and attaches everything to the
-release. An ARM64 failure does not block the x64 release.
+A release is made by merging a new `version` to `main`, which GitHub Actions tags
+once CI passes. It then builds x64 and ARM64, checks that the native helper is in
+the output, and attaches everything to the release. An ARM64 failure does not
+block the x64 release.
 
 The installer is about 180 MB and the portable zip about 130 MB. That is the
 size of Electron, and no setting changes it much.

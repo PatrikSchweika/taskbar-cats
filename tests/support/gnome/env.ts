@@ -2,6 +2,7 @@
 
 import { FakeActor } from "./stubs/actor.ts";
 import Clutter from "./stubs/Clutter.ts";
+import Gio from "./stubs/Gio.ts";
 import GLib from "./stubs/GLib.ts";
 import St from "./stubs/St.ts";
 import * as Main from "./stubs/shellMain.ts";
@@ -15,6 +16,7 @@ export interface Env {
 export function resetEnv(scaleFactor = 1): Env {
 	const g = globalThis as unknown as { stage: FakeActor };
 	GLib.__reset();
+	Gio.__reset();
 	Main.__reset();
 	St.__setScaleFactor(scaleFactor);
 
