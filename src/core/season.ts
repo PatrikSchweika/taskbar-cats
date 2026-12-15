@@ -37,8 +37,3 @@ export function currentSeason(choice: SeasonChoice, now: Date): Season | null {
 	if (choice !== "auto") return choice;
 	return SEASON_NAMES.find((name) => SEASONS[name].runs(now)) ?? null;
 }
-
-/** Whether a season can come round at all, so its own settings matter. */
-export function seasonInUse(choice: SeasonChoice, season: Season): boolean {
-	return choice === "auto" || choice === season;
-}

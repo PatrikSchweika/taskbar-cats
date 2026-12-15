@@ -39,12 +39,7 @@ import {
 	resolveCatLook,
 	startingCoat,
 } from "../../../core/looks.js";
-import {
-	currentSeason,
-	SEASON_NAMES,
-	SEASONS,
-	seasonInUse,
-} from "../../../core/season.js";
+import { currentSeason, SEASON_NAMES, SEASONS } from "../../../core/season.js";
 import {
 	previewAnimation,
 	type SpriteManifest,
@@ -553,8 +548,8 @@ async function main(): Promise<void> {
 	catRows();
 
 	// -- seasons -----------------------------------------------------------
-	// Which season the cats dress up for, then a block per season with the
-	// settings of its own.
+	// Which season the cats dress up for, then the settings of the one it is
+	// right now, whether by the calendar or because it was picked.
 	const seasons = (): void => {
 		const section = element("div", "seasons");
 		section.appendChild(element("div", "title", "Seasons"));
@@ -578,23 +573,16 @@ async function main(): Promise<void> {
 			const block = element("div", "season");
 			block.appendChild(element("div", "title", title));
 			block.appendChild(element("div", "hint", dates));
-			const switches = own.map((setting) =>
-				boolRow(setting, BOOL_SETTINGS[setting].key),
-			);
-			for (const { wrapper } of switches) block.appendChild(wrapper);
+			for (const setting of own)
+				block.appendChild(boolRow(setting, BOOL_SETTINGS[setting].key).wrapper);
 			section.appendChild(block);
-			return { name, switches };
+			return { name, block };
 		});
 
 		const render = (settings: Settings): void => {
 			picker.value = settings.season;
-			for (const { name, switches } of blocks) {
-				const idle = !seasonInUse(settings.season, name);
-				for (const { wrapper, input } of switches) {
-					input.disabled = idle;
-					wrapper.classList.toggle("disabled", idle);
-				}
-			}
+			const now = currentSeason(settings.season, new Date());
+			for (const { name, block } of blocks) block.hidden = name !== now;
 		};
 		render(current);
 		sync.push(render);

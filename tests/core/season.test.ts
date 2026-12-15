@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BOOL_SETTINGS, CHOICE_SETTINGS } from "../../src/core/config.ts";
-import {
-	currentSeason,
-	SEASON_NAMES,
-	SEASONS,
-	seasonInUse,
-} from "../../src/core/season.ts";
+import { currentSeason, SEASON_NAMES, SEASONS } from "../../src/core/season.ts";
 
 /** Local time: the cats keep the user's calendar, not UTC's. */
 const on = (month: number, day: number, hour = 12) =>
@@ -53,11 +48,5 @@ describe("SEASONS", () => {
 			const running = SEASON_NAMES.filter((name) => SEASONS[name].runs(date));
 			assert.ok(running.length <= 1, `${date}: ${running}`);
 		}
-	});
-
-	it("have settings that matter unless it is off", () => {
-		assert.equal(seasonInUse("auto", "christmas"), true);
-		assert.equal(seasonInUse("christmas", "christmas"), true);
-		assert.equal(seasonInUse("off", "christmas"), false);
 	});
 });

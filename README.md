@@ -106,9 +106,9 @@ time.
 
 ### Seasons
 
-The cats dress up for the time of year, and each season has its own settings.
-There is one so far: Christmas, from 1 December to 6 January, with Santa hats and
-snow.
+The cats dress up for the time of year. Each season has its own settings, which
+show while that season is active. There is one so far: Christmas, from 1 December
+to 6 January, with Santa hats and snow.
 
 ### Petting
 

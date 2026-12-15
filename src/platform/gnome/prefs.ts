@@ -40,12 +40,7 @@ import {
 	resolveCatLook,
 	startingCoat,
 } from "../../core/looks.js";
-import {
-	currentSeason,
-	SEASON_NAMES,
-	SEASONS,
-	seasonInUse,
-} from "../../core/season.js";
+import { currentSeason, SEASON_NAMES, SEASONS } from "../../core/season.js";
 import { CoatRows, ColourButton } from "./coatRows.js";
 import { loadManifest, SpritePreview } from "./preview.js";
 
@@ -698,8 +693,8 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 	}
 
 	/**
-	 * Which season the cats dress up for, then one row per season that opens to
-	 * the settings of its own.
+	 * Which season the cats dress up for, then the settings of the one it is
+	 * right now, whether by the calendar or because it was picked.
 	 */
 	private _seasonsGroup(settings: Gio.Settings): Adw.PreferencesGroup {
 		const group = new Adw.PreferencesGroup({
@@ -721,7 +716,6 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		});
 		group.add(picker);
 
-		const now = currentSeason(season(settings), new Date());
 		const rows = SEASON_NAMES.map((name) => {
 			const { title, dates, settings: own } = SEASONS[name];
 			const row = new Adw.ExpanderRow({ title, subtitle: dates });
@@ -733,7 +727,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				};
 				row.add_row(switchRow(settings, spec.key, label.title, label.subtitle));
 			}
-			row.expanded = name === now;
+			row.expanded = true;
 			group.add(row);
 			return { name, row };
 		});
@@ -741,8 +735,8 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		const sync = (): void => {
 			const choice = season(settings);
 			picker.selected = choices.indexOf(choice);
-			for (const { name, row } of rows)
-				row.sensitive = seasonInUse(choice, name);
+			const now = currentSeason(choice, new Date());
+			for (const { name, row } of rows) row.visible = name === now;
 		};
 		settings.connect(`changed::${key}`, sync);
 		sync();
