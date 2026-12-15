@@ -13,7 +13,7 @@ import {
 } from "../../support/gnome/env.ts";
 import type { FakeActor } from "../../support/gnome/stubs/actor.ts";
 import Clutter from "../../support/gnome/stubs/Clutter.ts";
-import { Settings } from "../../support/gnome/stubs/Gio.ts";
+import Gio, { Settings } from "../../support/gnome/stubs/Gio.ts";
 import GLib from "../../support/gnome/stubs/GLib.ts";
 import * as Main from "../../support/gnome/stubs/shellMain.ts";
 
@@ -65,6 +65,7 @@ function enableExtension(over: Record<string, unknown> = {}): Harness {
 	(ext as unknown as { path: string }).path = SRC;
 	(ext as unknown as { __settings: unknown }).__settings = settings;
 	ext.enable();
+	Gio.__finishReads();
 	return { ext, settings };
 }
 
@@ -204,6 +205,7 @@ describe("TaskbarCatsExtension", () => {
 			(ext as unknown as { path: string }).path = SRC;
 			(ext as unknown as { __settings: unknown }).__settings = settings;
 			assert.doesNotThrow(() => ext.enable());
+			Gio.__finishReads();
 			assert.doesNotThrow(() => tick(5));
 			assert.deepEqual(testEnv().loggedErrors, []);
 			ext.disable();
@@ -326,7 +328,83 @@ describe("TaskbarCatsExtension", () => {
 		});
 	});
 
+	describe("loading the sprites", () => {
+		/** Enabled, with the manifest read still in flight. */
+		function enabling(path = SRC): Harness {
+			const { dash } = makeDock();
+			Main.layoutManager.uiGroup.add_child(dash);
+			const settings = new Settings({ ...DEFAULTS });
+			const ext = new TaskbarCatsExtension(METADATA);
+			(ext as unknown as { path: string }).path = path;
+			(ext as unknown as { __settings: unknown }).__settings = settings;
+			ext.enable();
+			return { ext, settings };
+		}
+
+		it("does not hold up the shell: cats appear once the read is done", () => {
+			enabling();
+			assert.equal(catActors().length, 0);
+			assert.equal(GLib.__sources().length, 0);
+			Gio.__finishReads();
+			assert.equal(catActors().length, 3);
+			assert.equal(GLib.__sources().length, 1);
+		});
+
+		it("starts nothing when disabled before the read is done", () => {
+			const { ext, settings } = enabling();
+			ext.disable();
+			Gio.__finishReads();
+			assert.deepEqual(layerChildren(), []);
+			assert.equal(GLib.__sources().length, 0);
+			assert.equal(settings.__handlerCount(), 0);
+			assert.equal(Main.wm.bindings.size, 0);
+			assert.deepEqual(testEnv().loggedErrors, []);
+		});
+
+		it("starts once when disabled and enabled again mid-read", () => {
+			const { ext } = enabling();
+			ext.disable();
+			ext.enable();
+			Gio.__finishReads();
+			assert.equal(catActors().length, 3);
+			assert.equal(GLib.__sources().length, 1);
+			ext.disable();
+			assert.equal(GLib.__sources().length, 0);
+		});
+
+		it("logs a missing manifest and stays safe to disable", () => {
+			const { ext } = enabling("/nonexistent/path");
+			Gio.__finishReads();
+			assert.equal(testEnv().loggedErrors.length, 1);
+			assert.equal(GLib.__sources().length, 0);
+			assert.doesNotThrow(() => ext.disable());
+			assert.equal(testEnv().loggedErrors.length, 1);
+		});
+	});
+
 	describe("the tick", () => {
+		it("removes the old source before making the next one", () => {
+			// extensions.gnome.org rejects a source id overwritten while live, even
+			// when the callback is about to return SOURCE_REMOVE.
+			enableExtension({ "sleep-after": 1, "mouse-attraction": 0 });
+			const { timeout_add } = GLib;
+			const alive: number[] = [];
+			GLib.timeout_add = (...args) => {
+				alive.push(GLib.__sources().length);
+				return timeout_add(...args);
+			};
+			try {
+				tick(400);
+			} finally {
+				GLib.timeout_add = timeout_add;
+			}
+			assert.ok(alive.length > 0, "the interval never changed");
+			assert.ok(
+				alive.every((n) => n === 0),
+				"a source was replaced while live",
+			);
+		});
+
 		it("keeps exactly one source alive across interval changes", () => {
 			enableExtension({ "sleep-after": 1 });
 			tick(200);
@@ -410,6 +488,7 @@ describe("TaskbarCatsExtension", () => {
 				...DEFAULTS,
 			});
 			ext.enable();
+			Gio.__finishReads();
 			tick(2);
 			assert.equal(layer().visible, true);
 			ext.disable();
@@ -777,6 +856,7 @@ describe("TaskbarCatsExtension", () => {
 				"cat-count": 3,
 			});
 			ext.enable();
+			Gio.__finishReads();
 			assert.equal(catActors().length, 3);
 			assert.equal(GLib.__sources().length, 1);
 			ext.disable();
