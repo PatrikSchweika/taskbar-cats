@@ -1,12 +1,12 @@
 /**
  * Looks: everything a cat has on, and how to draw it from the committed art.
  *
- * A look is a coat and a tail, plus layers worn over them. Most cats wear a fixed
- * palette and nothing else, which is a set of files that already exists. Any other look is
- * composed once, from the frames that share its pattern: their colour groups
- * are repainted by cell role and the accessories' groups laid on top. The
- * result is one SVG per frame, so the rest of the program still sees a cat as
- * a single picture.
+ * A look is a coat and a tail, plus layers worn over them. There is one set of
+ * fur frames for each tail, whatever the coat: a plain cat, with the groups that
+ * add each pattern to it hidden. A look is composed from those once: its own
+ * pattern is kept, every colour group is repainted by cell role, and the
+ * accessories' groups are laid on top. The result is one SVG per frame, so the
+ * rest of the program still sees a cat as a single picture.
  *
  * No file I/O here: `core/wardrobe.ts` drives this over each platform's own.
  */
@@ -15,20 +15,19 @@ import {
 	type Coat,
 	coatOfPalette,
 	coatPalette,
+	FALLBACK_PALETTE,
+	fixedPalette,
 	formatCoat,
 	isColour,
-	PALETTES,
-	PATTERN_PALETTES,
 	type Palette,
 	type Pattern,
 	parseCoat,
 	parseTail,
-	patternOf,
 	type TailName,
 } from "./coat.js";
 import { type BOOL_SETTINGS, CUSTOM_PALETTE, type Settings } from "./config.js";
 import type { Season } from "./season.js";
-import { accessoryPath, framePath, tailPath } from "./sprites.js";
+import { accessoryPath, furPath } from "./sprites.js";
 
 /** What a cat can be given to wear, in the order the settings show it. */
 export const ACCESSORIES = ["collar", "bell", "bow"] as const;
@@ -77,29 +76,17 @@ export interface Look {
 	 * Holds only `a-z0-9+-`, so a platform can name a directory after it.
 	 */
 	key: string;
-	/** The fixed palette whose frames this look is made from. */
-	palette: string;
-	/** Null leaves the fur in that palette's own colours. */
-	coat: Palette | null;
-	/**
-	 * Another tail than the regular one, and the fur pattern to draw it with.
-	 * Those frames come in one palette per pattern, so this needs a coat.
-	 */
-	tail: { name: TailName; pattern: Pattern } | null;
+	/** The fur's colours, and which pattern it has. */
+	coat: Palette;
+	/** Another tail than the regular one. */
+	tail: TailName | null;
 	/** Worn over the fur, back to front. */
 	layers: Layer[];
 }
 
-/** Whether a look is nothing but a fixed palette, which needs no composing. */
-export function isStock(look: Look): boolean {
-	return !look.coat && !look.layers.length;
-}
-
-const FALLBACK_PALETTE = "tabby-orange";
-
 /**
- * The fixed palette cat `index` wears: its own, if it has one that exists on
- * disk, otherwise its turn through every palette the install has.
+ * The fixed palette cat `index` wears: its own, if that is one the install
+ * offers, otherwise its turn through all of them.
  */
 export function resolveCatPalette(
 	settings: Pick<Settings, "catPalettes">,
@@ -135,32 +122,19 @@ export function resolveCatLook(
 	available: readonly string[],
 	season: Season | null,
 ): Look {
-	const coat = customCoat(settings, index);
-	const look: Look = coat
+	const custom = customCoat(settings, index);
+	const palette = resolveCatPalette(settings, index, available);
+	const look: Look = custom
 		? {
-				key: fileSafe(formatCoat(coat)),
-				palette: PATTERN_PALETTES[coat.pattern],
-				coat: coatPalette(coat),
+				key: fileSafe(formatCoat(custom)),
+				coat: coatPalette(custom),
 				tail: null,
 				layers: [],
 			}
-		: {
-				key: resolveCatPalette(settings, index, available),
-				palette: resolveCatPalette(settings, index, available),
-				coat: null,
-				tail: null,
-				layers: [],
-			};
+		: { key: palette, coat: fixedPalette(palette), tail: null, layers: [] };
 
-	const tail = parseTail(settings.catTails[index] ?? "");
-	const fur =
-		look.coat ??
-		(Object.hasOwn(PALETTES, look.palette) ? PALETTES[look.palette] : null);
-	if (tail && fur) {
-		look.key += `+${tail}`;
-		look.coat = fur;
-		look.tail = { name: tail, pattern: patternOf(fur) };
-	}
+	look.tail = parseTail(settings.catTails[index] ?? "");
+	if (look.tail) look.key += `+${look.tail}`;
 	const accessory = parseAccessory(settings.catAccessories[index] ?? "");
 	if (accessory) {
 		look.key += `+${fileSafe(formatAccessory(accessory))}`;
@@ -204,9 +178,7 @@ export function lookPaths(
 	frame: number,
 ): { base: string; layers: string[] } {
 	return {
-		base: look.tail
-			? tailPath(look.tail.name, look.tail.pattern, animation, frame)
-			: framePath(look.palette, animation, frame),
+		base: furPath(look.tail, animation, frame),
 		layers: look.layers.map(({ name }) =>
 			accessoryPath(name, animation, frame),
 		),
@@ -225,10 +197,11 @@ export function composeFrame(
 	layers: readonly string[],
 ): string {
 	const { head, body, tail } = split(base);
+	const fur = repaint(wearPattern(body, look.coat), look.coat);
 	const worn = look.layers.map((layer, i) =>
 		repaint(split(layers[i] ?? "").body, layer.colours),
 	);
-	return [head, repaint(body, look.coat), ...worn, tail].join("");
+	return [head, fur, ...worn, tail].join("");
 }
 
 /** An SVG document in three: its opening tag, its contents, its closing tag. */
@@ -242,6 +215,15 @@ function split(svg: string): { head: string; body: string; tail: string } {
 		body: svg.slice(start, end),
 		tail: svg.slice(end),
 	};
+}
+
+/** Show the groups of the coat's own pattern, and take the others out. */
+function wearPattern(body: string, coat: Palette): string {
+	return body.replace(
+		/(<g [^>]*?) data-pattern="(\w+)" display="none"(>[\s\S]*?<\/g>\n?)/g,
+		(_group, open: string, pattern: string, rest: string) =>
+			coat[pattern as Exclude<Pattern, "plain">] ? open + rest : "",
+	);
 }
 
 /**

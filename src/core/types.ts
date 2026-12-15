@@ -51,8 +51,8 @@ export type FrameHandle = unknown;
 export interface SpriteSource {
 	readonly palettes: readonly string[];
 	/**
-	 * The looks the cats have on from now on. Whatever is not a fixed palette
-	 * is composed in the background, and looks no longer named are dropped.
+	 * The looks the cats have on from now on. New ones are composed in the
+	 * background, and looks no longer named are dropped.
 	 */
 	wear(looks: readonly Look[]): void;
 	/**

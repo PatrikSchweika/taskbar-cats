@@ -5,11 +5,18 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type Palette, TAILS } from "../../src/core/coat.ts";
+import {
+	PATTERNS,
+	type Palette,
+	patternOf,
+	TAILS,
+} from "../../src/core/coat.ts";
+import { composeFrame } from "../../src/core/looks.ts";
 import {
 	buildAccessoryFrame,
 	buildFrame,
 	buildPropFrame,
+	furSvg,
 	PALETTES,
 	POSES,
 	pyInt,
@@ -142,6 +149,54 @@ describe("tail art", () => {
 			);
 		assert.ok(top("bobtail") > top(), "a bobtail is shorter");
 		assert.ok(top("long") < top(), "a long one is longer");
+	});
+});
+
+/** What an SVG shows: the topmost colour of every cell it paints. */
+function painted(svg: string): Map<string, string> {
+	const cells = new Map<string, string>();
+	for (const [, fill, rects] of svg.matchAll(
+		/<g class="\w" fill="([^"]*)">([\s\S]*?)<\/g>/g,
+	))
+		for (const [, x, y, w] of (rects as string).matchAll(
+			/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="1"\/>/g,
+		))
+			for (let i = 0; i < Number(w); i++)
+				cells.set(`${Number(x) + i},${y}`, fill as string);
+	return new Map([...cells].sort());
+}
+
+describe("the shared fur", () => {
+	it("makes every cat exactly as drawing it outright would", () => {
+		const seen = new Set<string>();
+		for (const [anim, [plan, frames]] of Object.entries(POSES))
+			frames.forEach((params, i) => {
+				for (const tail of [null, ...TAILS]) {
+					const pose = { ...params, tail: tail ?? undefined };
+					const fur = furSvg(plan, pose);
+					for (const [key, coat] of Object.entries(PALETTES)) {
+						seen.add(patternOf(coat));
+						assert.deepEqual(
+							painted(composeFrame({ key, coat, tail, layers: [] }, fur, [])),
+							painted(toSvg(buildFrame(coat, plan, pose), coat)),
+							`${key}/${tail}/${anim}_${i}`,
+						);
+					}
+				}
+			});
+		assert.equal(seen.size, PATTERNS.length, "every pattern was checked");
+	});
+
+	it("is a plain cat when shown as it is", () => {
+		const fur = furSvg("sit", {});
+		for (const [group] of fur.matchAll(/<g [^>]*data-pattern[^>]*>/g))
+			assert.match(group, /display="none"/);
+		const orange = { ...(PALETTES["tabby-orange"] as Palette) };
+		delete orange.stripes;
+		assert.deepEqual(
+			painted(fur),
+			painted(toSvg(buildFrame(orange, "sit", {}), orange)),
+		);
 	});
 });
 

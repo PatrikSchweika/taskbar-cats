@@ -93,14 +93,6 @@ export const PALETTES: Record<string, Palette> = {
 export const PATTERNS = ["plain", "stripes", "points", "patches"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
-/** The fixed palette drawn with each pattern, to be repainted. */
-export const PATTERN_PALETTES: Record<Pattern, string> = {
-	plain: "black",
-	stripes: "grey-tabby",
-	points: "siamese",
-	patches: "calico",
-};
-
 /** The pattern a palette is drawn with. */
 export function patternOf(palette: Palette): Pattern {
 	return PATTERNS.find((p) => p !== "plain" && palette[p]) ?? "plain";
@@ -155,11 +147,20 @@ export function formatCoat({ pattern, fur, markings, eyes }: Coat): string {
 	return [pattern, fur, markings, eyes].join(" ");
 }
 
+/** The palette for a cat whose own is unknown, and the one the fur is stored in. */
+export const FALLBACK_PALETTE = "tabby-orange";
+
+/** A fixed palette's colours, or the fallback's for a name that has none. */
+export function fixedPalette(name: string): Palette {
+	return (
+		(Object.hasOwn(PALETTES, name) && PALETTES[name]) ||
+		(PALETTES[FALLBACK_PALETTE] as Palette)
+	);
+}
+
 /** A fixed palette as a coat, so customising starts from a cat that exists. */
 export function coatOfPalette(name: string): Coat {
-	const palette =
-		(Object.hasOwn(PALETTES, name) && PALETTES[name]) ||
-		(PALETTES["tabby-orange"] as Palette);
+	const palette = fixedPalette(name);
 	return {
 		pattern: patternOf(palette),
 		fur: palette.B,

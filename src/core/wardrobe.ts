@@ -6,7 +6,7 @@
  * cat with no frames to show keeps the ones it has: a change of coat arrives
  * all at once a moment later rather than flashing something in between.
  */
-import { composeFrame, isStock, type Look, lookPaths } from "./looks.js";
+import { composeFrame, type Look, lookPaths } from "./looks.js";
 import { FALLBACK_ANIMATION, type FrameTable } from "./sprites.js";
 
 /** What composing needs from a platform. */
@@ -52,22 +52,20 @@ export class Wardrobe<H> {
 		for (const key of [...this._outfits.keys()])
 			if (!wanted.has(key)) this._outfits.delete(key);
 		for (const look of looks) {
-			if (isStock(look) || this._outfits.has(look.key)) continue;
+			if (this._outfits.has(look.key)) continue;
 			const outfit: Outfit<H> = { look, frames: null };
 			this._outfits.set(look.key, outfit);
 			void this._make(outfit);
 		}
 	}
 
-	/** Frames for one animation of a look; empty while it is being made. */
+	/**
+	 * Frames for one animation of a look; empty while it is being made, and for
+	 * a look nobody wears.
+	 */
 	frames(key: string, animation: string): readonly H[] {
-		const outfit = this._outfits.get(key);
-		if (!outfit) return this._stock.frames(key, animation);
-		return (
-			outfit.frames?.get(animation) ??
-			outfit.frames?.get(FALLBACK_ANIMATION) ??
-			[]
-		);
+		const frames = this._outfits.get(key)?.frames;
+		return frames?.get(animation) ?? frames?.get(FALLBACK_ANIMATION) ?? [];
 	}
 
 	destroy(): void {
@@ -97,11 +95,11 @@ export class Wardrobe<H> {
 			// Dropped or destroyed while it was being made: nobody is waiting.
 			if (this._outfits.get(look.key) !== outfit) return;
 			this._onError(e);
-			// Undressed beats invisible.
+			// A plain cat beats an invisible one.
 			outfit.frames = new Map(
 				Object.keys(this._stock.animations).map((animation) => [
 					animation,
-					[...this._stock.frames(look.palette, animation)],
+					[...this._stock.frames(animation)],
 				]),
 			);
 		} finally {

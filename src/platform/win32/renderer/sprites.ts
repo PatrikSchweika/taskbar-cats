@@ -1,12 +1,13 @@
 /**
  * Sprite loading for the overlay window.
  *
- * The frames are the same SVG files the GNOME extension uses, loaded as <img>
- * elements from the bundle scheme main serves the overlay from. The manifest
- * listing them arrives over IPC, already parsed and already validated.
+ * The frames are made from the same SVG files the GNOME extension uses, fetched
+ * from the bundle scheme main serves the overlay from. The manifest listing them
+ * arrives over IPC, already parsed and already validated.
  *
- * A composed look has no file: its frames are data: URLs, which both documents'
- * CSP allows for images and nothing else.
+ * Props are shown straight from their files. A cat's look has no file: its
+ * frames are data: URLs, which both documents' CSP allows for images and nothing
+ * else.
  */
 
 import type { Look } from "../../../core/looks.js";
@@ -51,7 +52,7 @@ export class WebSpriteSet implements SpriteSource {
 		});
 
 		// Wait for the frames to decode. Without this the first few ticks would
-		// assign a src that is not in cache yet and the cats would flicker in.
+		// assign a src that is not in cache yet and the props would flicker in.
 		const decoded = (images: readonly HTMLImageElement[]) =>
 			Promise.all(
 				images.map((image) =>
@@ -62,10 +63,8 @@ export class WebSpriteSet implements SpriteSource {
 				),
 			);
 		await Promise.all([
-			...manifest.palettes.flatMap((palette) =>
-				Object.keys(manifest.animations).map((animation) =>
-					decoded(table.frames(palette, animation)),
-				),
+			...Object.keys(manifest.animations).map((animation) =>
+				decoded(table.frames(animation)),
 			),
 			...Object.keys(manifest.props ?? {}).map((name) =>
 				decoded(table.propFrames(name)),

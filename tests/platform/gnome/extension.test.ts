@@ -316,12 +316,13 @@ describe("TaskbarCatsExtension", () => {
 			assert.deepEqual(sizes, [72, 48]);
 		});
 
-		it("dresses one cat in its own palette, live", () => {
+		it("dresses one cat in its own palette, live", async () => {
 			const { settings } = enableExtension({
 				"cat-count": 2,
 				"cat-palettes": ["black", "black"],
 			});
 			settings.__change("cat-palettes", ["black", "siamese"]);
+			await __finishIO();
 			tick(2);
 			const worn = catActors().map((c) =>
 				String((c as unknown as { gicon: { path: string } }).gicon.path),
@@ -332,6 +333,7 @@ describe("TaskbarCatsExtension", () => {
 
 		it("changes a cat's tail live", async () => {
 			const { settings } = enableExtension({ "cat-count": 1 });
+			await __finishIO();
 			tick(2);
 			const shown = () =>
 				String(
@@ -343,11 +345,12 @@ describe("TaskbarCatsExtension", () => {
 			tick(10);
 			assert.match(shown(), /\+fluffy\//);
 			settings.__change("cat-tails", [""]);
+			await __finishIO();
 			tick(10);
 			assert.equal(
 				shown().split("/").at(-2),
 				before.split("/").at(-2),
-				"back to the palette's own files",
+				"back to the regular tail",
 			);
 		});
 
@@ -356,6 +359,7 @@ describe("TaskbarCatsExtension", () => {
 				"cat-count": 1,
 				"cat-coats": ["stripes #112233 #445566 #778899"],
 			});
+			await __finishIO();
 			tick(2);
 			settings.__change("cat-palettes", ["custom"]);
 			settings.__change("cat-accessories", ["collar #00ff00"]);
@@ -388,6 +392,7 @@ describe("TaskbarCatsExtension", () => {
 				(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path;
 			assert.match(shown(), /santa-hat/);
 			settings.__change("christmas-hats", false);
+			await __finishIO();
 			tick(10);
 			assert.doesNotMatch(shown(), /santa-hat/);
 			ext.disable();
@@ -405,6 +410,7 @@ describe("TaskbarCatsExtension", () => {
 				(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path;
 			assert.match(shown(), /\+party-hat\//);
 			settings.__change("new-year-hats", false);
+			await __finishIO();
 			tick(10);
 			assert.doesNotMatch(shown(), /party-hat/);
 			ext.disable();

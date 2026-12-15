@@ -4,6 +4,7 @@ import {
 	accessoryPath,
 	eachPropFrame,
 	FrameTable,
+	furPath,
 	isSpriteManifest,
 	PREVIEW_FRAME_MS,
 	parseManifest,
@@ -74,11 +75,12 @@ describe("FrameTable", () => {
 			"props/mouse_0.svg",
 			"props/mouse_1.svg",
 		]);
-		assert.deepEqual(table.frames("a", "idle"), [
-			"a/idle_0.svg",
-			"a/idle_1.svg",
+		assert.deepEqual(table.frames("idle"), [
+			"fur/idle_0.svg",
+			"fur/idle_1.svg",
 		]);
-		assert.equal(loaded.length, 2 * 3 + 3, "every frame loaded exactly once");
+		assert.deepEqual(table.frames("dance"), table.frames("idle"));
+		assert.equal(loaded.length, 3 + 3, "one set, whatever the palettes");
 	});
 
 	it("hands out nothing for a prop it does not have", () => {
@@ -125,7 +127,9 @@ describe("accessories in the manifest", () => {
 		assert.equal(isSpriteManifest({ ...MANIFEST, accessories: [1] }), false);
 	});
 
-	it("live apart from the palettes", () => {
+	it("live apart from the fur", () => {
+		assert.equal(furPath(null, "walk", 2), "fur/walk_2.svg");
+		assert.equal(furPath("long", "walk", 2), "tails/long/walk_2.svg");
 		assert.equal(
 			accessoryPath("collar", "walk", 2),
 			"accessories/collar/walk_2.svg",
