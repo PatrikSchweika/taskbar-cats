@@ -11,6 +11,9 @@
 #   tools/test-shell.sh log
 #   tools/test-shell.sh stop
 #
+# Always stop it when you are done, and don't launch `gnome-shell --headless`
+# any other way: see the note above stop().
+#
 # Screenshots go through Screencast because the Screenshot D-Bus API refuses
 # external callers.
 set -u
@@ -18,30 +21,43 @@ DIR="${TMPDIR:-/tmp}/taskbar-cats-test"
 mkdir -p "$DIR"
 LOG="$DIR/shell.log"
 BUS="$DIR/bus.env"
-PIDFILE="$DIR/shell.pid"
+# One scope per $DIR, so parallel checkouts with their own TMPDIR don't collide.
+UNIT="taskbar-cats-test-$(printf %s "$DIR" | sha256sum | cut -c1-12).scope"
+MEMORY_MAX=4G
 
-# start() runs the shell under setsid, so it leads its own process group and we
-# can signal exactly that group. Pattern matching (pkill -f) is not safe here:
-# any caller whose own command line happens to mention the shell's arguments
-# would match itself and get killed too.
+# The shell runs in its own systemd scope, and stop() ends everything in it.
+# Killing the process group is not enough: gnome-shell starts ibus-daemon in a
+# group of its own, and once its D-Bus session is gone an orphaned ibus-daemon
+# spins and leaks about 4 GB a minute until the machine locks up. The scope's
+# memory limit is the backstop for a shell that is never stopped.
+
+# Talk to the real user manager even if the caller points XDG_RUNTIME_DIR or the
+# session bus at a sandbox.
+user_systemd() {
+    local runtime="/run/user/$(id -u)"
+    XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" "$@"
+}
+
 stop() {
-    if [ -f "$PIDFILE" ]; then
-        pgid=$(cat "$PIDFILE")
-        kill -TERM "-$pgid" 2>/dev/null
-        sleep 1
-        kill -KILL "-$pgid" 2>/dev/null
-        rm -f "$PIDFILE"
+    if user_systemd systemctl --user --quiet is-active "$UNIT"; then
+        user_systemd systemctl --user stop "$UNIT" || {
+            echo "could not stop $UNIT" >&2; return 1; }
     fi
     echo "stopped"
 }
 
 start() {
+    stop >/dev/null || exit 1
     rm -f "$LOG" "$BUS"
     export XDG_CONFIG_HOME="$DIR/config"
     export XDG_CACHE_HOME="$DIR/cache"
     rm -rf "$XDG_CONFIG_HOME"
     mkdir -p "$XDG_CONFIG_HOME"
-    setsid dbus-run-session -- bash -c '
+    local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    user_systemd setsid systemd-run --user --scope --quiet --collect --unit="$UNIT" \
+        -p MemoryMax="$MEMORY_MAX" -p MemorySwapMax=0 -p OOMPolicy=kill \
+        -p TimeoutStopSec=5 \
+        env XDG_RUNTIME_DIR="$runtime" dbus-run-session -- bash -c '
         dconf write /org/gnome/shell/disable-user-extensions false
         dconf write /org/gnome/shell/enabled-extensions \
             "[\"ubuntu-dock@ubuntu.com\",\"taskbar-cats@patrikschweika.github.io\"]"
@@ -54,13 +70,12 @@ start() {
         echo "BUS=$DBUS_SESSION_BUS_ADDRESS" > "'"$BUS"'"
         exec gnome-shell --headless --virtual-monitor 1600x900 --wayland
     ' _ "$@" > "$LOG" 2>&1 &
-    echo $! > "$PIDFILE"
     for _ in $(seq 1 40); do
         grep -q "GNOME Shell started" "$LOG" 2>/dev/null && break
         sleep 1
     done
     grep -q "GNOME Shell started" "$LOG" && echo "shell up ($DIR)" || {
-        echo "shell FAILED to start; see $LOG"; exit 1; }
+        echo "shell FAILED to start; see $LOG"; stop >/dev/null; exit 1; }
 }
 
 shot() {
