@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ACCESSORIES, SANTA_HAT } from "../src/core/looks.ts";
+import { ACCESSORIES, SEASON_HATS } from "../src/core/looks.ts";
 
 const CATS = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -69,10 +69,13 @@ function accessoryFrames(): { name: string; svg: string }[] {
 }
 
 describe("generated accessories", () => {
-	it("has everything the settings offer, and the Christmas hat", () => {
+	it("has everything the settings offer, and every season's hat", () => {
 		assert.deepEqual(
 			[...manifest.accessories].sort(),
-			[...ACCESSORIES, SANTA_HAT].sort(),
+			[
+				...ACCESSORIES,
+				...Object.values(SEASON_HATS).map((hat) => hat.name),
+			].sort(),
 		);
 	});
 

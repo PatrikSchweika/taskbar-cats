@@ -27,10 +27,11 @@ import {
 } from "./props.js";
 import { RubDetector } from "./rub.js";
 import { currentSeason, type Season } from "./season.js";
-import { Snowfall, snowArea } from "./snow.js";
+import { CONFETTI, SNOW, Snowfall, snowArea } from "./snow.js";
 import { Playground, playRate } from "./social.js";
 import type {
 	CatView,
+	FlakeLook,
 	FlakeView,
 	IconRect,
 	LabelView,
@@ -140,10 +141,10 @@ export interface ColonyHost {
 	/** Make the label for name tags, above everything and never reactive. */
 	createLabelView(): LabelView;
 	/**
-	 * Make a snowflake `size` logical pixels across, behind everything else on
-	 * the overlay and never reactive.
+	 * Make a snowflake or a piece of confetti, behind everything else on the
+	 * overlay and never reactive.
 	 */
-	createFlakeView(size: number): FlakeView;
+	createFlakeView(look: FlakeLook): FlakeView;
 	/** Today's date, for the season. Tests replace it. */
 	now?(): Date;
 }
@@ -241,7 +242,9 @@ export class Colony {
 	private _lastPointerX = Number.NaN;
 	/** Made on the first update, so a colony that never runs draws nothing. */
 	private _nameTag: NameTag | null = null;
+	/** Two, so one can land while the other starts when the season changes. */
 	private readonly _snow: Snowfall;
+	private readonly _confetti: Snowfall;
 	/** The season it is, and the seconds until that is looked up again. */
 	private _season: Season | null = null;
 	private _seasonIn = SEASON_CHECK;
@@ -252,7 +255,9 @@ export class Colony {
 
 	constructor(host: ColonyHost) {
 		this._host = host;
-		this._snow = new Snowfall((size) => host.createFlakeView(size));
+		const createFlake = (look: FlakeLook) => host.createFlakeView(look);
+		this._snow = new Snowfall(createFlake, SNOW);
+		this._confetti = new Snowfall(createFlake, CONFETTI);
 	}
 
 	get beds(): Prop[] {
@@ -575,16 +580,23 @@ export class Colony {
 		this._nameTag ??= new NameTag(this._host.createLabelView());
 		this._nameTag.update(dt, hovered, this.cats, world.floorY, settings);
 
-		// No snow over sleeping cats: it would keep the tick at full rate.
+		// Nothing falls over sleeping cats: it would keep the tick at full rate.
+		const season = this._catsAsleep(settings) ? null : this._season;
+		const area = snowArea(world, world.bar);
+		// The icon size again, in the space the cats are placed in.
 		const [first] = this.cats;
+		const icon = first ? (size * first.size) / first.iconSize : size;
 		this._snow.update(
 			dt,
-			this._season === "christmas" &&
-				settings.christmasSnow &&
-				!this._catsAsleep(settings),
-			snowArea(world, world.bar),
-			// The icon size again, in the space the cats are placed in.
-			first ? (size * first.size) / first.iconSize : size,
+			season === "christmas" && settings.christmasSnow,
+			area,
+			icon,
+		);
+		this._confetti.update(
+			dt,
+			season === "new-year" && settings.newYearConfetti,
+			area,
+			icon,
 		);
 
 		for (const prop of this.props)
@@ -605,7 +617,11 @@ export class Colony {
 
 	/** True when nothing is going to move until the user does. */
 	allAsleep(settings: Settings): boolean {
-		return !this._snow.falling && this._catsAsleep(settings);
+		return (
+			!this._snow.falling &&
+			!this._confetti.falling &&
+			this._catsAsleep(settings)
+		);
 	}
 
 	private _catsAsleep(settings: Settings): boolean {
@@ -628,6 +644,7 @@ export class Colony {
 		this._nameTag?.destroy();
 		this._nameTag = null;
 		this._snow.destroy();
+		this._confetti.destroy();
 		this._size = 0;
 		this._layoutKey = "";
 	}

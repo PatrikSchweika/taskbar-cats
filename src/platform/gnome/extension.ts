@@ -295,6 +295,7 @@ export default class TaskbarCatsExtension extends Extension {
 			key === STRING_LIST_SETTINGS.catAccessories.key ||
 			key === CHOICE_SETTINGS.season.key ||
 			key === BOOL_SETTINGS.christmasHats.key ||
+			key === BOOL_SETTINGS.newYearHats.key ||
 			key === CAT_SIZES_KEY
 		) {
 			this._syncCats(rt);

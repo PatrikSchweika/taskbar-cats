@@ -2,7 +2,7 @@ import Clutter from "gi://Clutter";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
-import type { CatView } from "../../core/types.js";
+import type { CatView, FlakeLook } from "../../core/types.js";
 import { GnomeCatView } from "./catView.js";
 import { GnomeFlakeView } from "./flakeView.js";
 import { GnomeLabelView } from "./labelView.js";
@@ -30,7 +30,10 @@ const PINNED_CLASS = "taskbar-cats-pinned";
  */
 export class CatLayer {
 	actor: St.Widget;
-	/** The snow, at the very back however late furniture or a mouse arrives. */
+	/**
+	 * The snow or confetti, at the very back however late furniture or a mouse
+	 * arrives.
+	 */
 	private readonly _snow: St.Widget;
 	private _overviewIds: number[];
 	/** Every live prop view, with its press handler while arranging. */
@@ -120,9 +123,9 @@ export class CatLayer {
 		return view;
 	}
 
-	/** A snowflake, behind the cats and furniture and in front of the dock. */
-	createFlakeView(size: number): GnomeFlakeView {
-		const view = new GnomeFlakeView(size);
+	/** A flake, behind the cats and furniture and in front of the dock. */
+	createFlakeView(look: FlakeLook): GnomeFlakeView {
+		const view = new GnomeFlakeView(look);
 		this._snow.add_child(view.actor);
 		return view;
 	}

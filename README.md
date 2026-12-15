@@ -31,6 +31,11 @@ agrees. Hover over a cat to see its name.
 
 From 1 December to 6 January they wear Santa hats and it snows along the dock.
 
+![Cats in party hats under falling confetti](docs/images/new-year.svg)
+
+On 31 December and 1 January they swap them for party hats, and the snow for
+confetti.
+
 ## Adopt some cats
 
 Get the latest version from the

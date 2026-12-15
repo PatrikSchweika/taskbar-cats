@@ -6,6 +6,7 @@ import { Mouse } from "../../../src/core/mouse.ts";
 import { Prop, type PropKind } from "../../../src/core/props.ts";
 import type {
 	CatView,
+	FlakeLook,
 	FlakeView,
 	FrameHandle,
 	IconRect,
@@ -102,12 +103,17 @@ export class FakeLabelView implements LabelView {
 	}
 }
 
-/** A FlakeView that records where the snow put it. */
+/** A FlakeView that records what it looks like and where it was put. */
 export class FakeFlakeView implements FlakeView {
 	x = 0;
 	y = 0;
 	opacity = 0;
 	destroyed = false;
+	readonly look: FlakeLook;
+
+	constructor(look: FlakeLook) {
+		this.look = look;
+	}
 
 	place(x: number, y: number, opacity: number): void {
 		this.x = x;
@@ -255,8 +261,8 @@ export function fakeHost(palettes = ["tabby-orange"]): ColonyHost & {
 				host.worn = looks.map((look) => look.key);
 			},
 		},
-		createFlakeView: () => {
-			const flake = new FakeFlakeView();
+		createFlakeView: (look: FlakeLook) => {
+			const flake = new FakeFlakeView(look);
 			flakes.push(flake);
 			return flake;
 		},

@@ -119,6 +119,11 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 		title: "Snow",
 		hint: "along the taskbar, no higher; stops while the cats sleep",
 	},
+	newYearHats: { title: "Party hats", hint: "every cat puts one on" },
+	newYearConfetti: {
+		title: "Confetti",
+		hint: "along the taskbar, no higher; stops while the cats sleep",
+	},
 	social: {
 		title: "Cats play together",
 		hint: "idle cats sometimes chase, play-fight or groom each other",

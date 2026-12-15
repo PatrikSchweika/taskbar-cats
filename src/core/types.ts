@@ -80,7 +80,15 @@ export interface LabelView {
 	destroy(): void;
 }
 
-/** One snowflake: a small white square. Never reactive, like everything here. */
+/** What a flake looks like: a plain rectangle, sized in logical pixels. */
+export interface FlakeLook {
+	width: number;
+	height: number;
+	/** Lower-case `#rrggbb`. */
+	colour: string;
+}
+
+/** One snowflake or piece of confetti. Never reactive, like everything here. */
 export interface FlakeView {
 	/** Move its top-left corner. @param opacity 0 (invisible) to 1. */
 	place(x: number, y: number, opacity: number): void;

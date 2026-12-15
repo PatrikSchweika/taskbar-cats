@@ -162,6 +162,7 @@
       <choices>
         <choice value="auto"/>
         <choice value="christmas"/>
+        <choice value="new-year"/>
         <choice value="off"/>
       </choices>
       <default>'auto'</default>
@@ -179,6 +180,18 @@
       <default>true</default>
       <summary>Snow at Christmas</summary>
       <description>Let snow fall along the bottom of the screen, no higher than the dock, while it is Christmas for the cats.</description>
+    </key>
+
+    <key name="new-year-hats" type="b">
+      <default>true</default>
+      <summary>Party hats at New Year</summary>
+      <description>Every cat wears a party hat while it is New Year for the cats.</description>
+    </key>
+
+    <key name="new-year-confetti" type="b">
+      <default>true</default>
+      <summary>Confetti at New Year</summary>
+      <description>Let confetti fall along the bottom of the screen, no higher than the dock, while it is New Year for the cats.</description>
     </key>
 
     <key name="toggle-hotkey" type="as">

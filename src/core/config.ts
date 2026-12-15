@@ -68,6 +68,10 @@ export interface Settings extends CatConfig {
 	christmasHats: boolean;
 	/** Snow falls along the floor at Christmas. */
 	christmasSnow: boolean;
+	/** Every cat wears a party hat at New Year. */
+	newYearHats: boolean;
+	/** Confetti falls along the floor at New Year. */
+	newYearConfetti: boolean;
 	/**
 	 * The accelerator that hides and shows the cats, in GTK syntax
 	 * ("<Control><Alt>c"). At most one entry; an empty list means unbound.
@@ -116,6 +120,8 @@ export const BOOL_SETTINGS = {
 	nameTags: { key: "name-tags", default: true },
 	christmasHats: { key: "christmas-hats", default: true },
 	christmasSnow: { key: "christmas-snow", default: true },
+	newYearHats: { key: "new-year-hats", default: true },
+	newYearConfetti: { key: "new-year-confetti", default: true },
 } as const satisfies Record<string, { key: string; default: boolean }>;
 
 /** Settings with a fixed set of answers; anything else becomes the default. */
@@ -123,7 +129,7 @@ export const CHOICE_SETTINGS = {
 	season: {
 		key: "season",
 		default: "auto",
-		choices: ["auto", "christmas", "off"],
+		choices: ["auto", "christmas", "new-year", "off"],
 	},
 } as const satisfies Record<
 	string,

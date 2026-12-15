@@ -66,6 +66,12 @@ const SEASON_SETTING_LABELS: Record<
 		subtitle:
 			"Along the bottom of the screen, no higher than the dock. Stops while the cats sleep.",
 	},
+	newYearHats: { title: "Party hats", subtitle: "Every cat puts one on." },
+	newYearConfetti: {
+		title: "Confetti",
+		subtitle:
+			"Along the bottom of the screen, no higher than the dock. Stops while the cats sleep.",
+	},
 };
 
 function season(settings: Gio.Settings): SeasonChoice {
@@ -543,6 +549,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				catCoats: catCoats(),
 				catAccessories: catAccessories(),
 				christmasHats: settings.get_boolean(BOOL_SETTINGS.christmasHats.key),
+				newYearHats: settings.get_boolean(BOOL_SETTINGS.newYearHats.key),
 			};
 			const now = currentSeason(season(settings), new Date());
 			rows.forEach((r, i) => {
@@ -687,7 +694,11 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 
 		rebuild();
 		settings.connect("changed::cat-count", rebuild);
-		for (const { key } of [CHOICE_SETTINGS.season, BOOL_SETTINGS.christmasHats])
+		for (const { key } of [
+			CHOICE_SETTINGS.season,
+			BOOL_SETTINGS.christmasHats,
+			BOOL_SETTINGS.newYearHats,
+		])
 			settings.connect(`changed::${key}`, refreshPreviews);
 		return group;
 	}

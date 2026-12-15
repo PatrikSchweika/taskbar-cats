@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Snowfall, snowArea } from "../../src/core/snow.ts";
+import { CONFETTI, SNOW, Snowfall, snowArea } from "../../src/core/snow.ts";
 import type { Rect } from "../../src/core/types.ts";
 import { FakeFlakeView, makeBounds } from "../support/core/harness.ts";
 
@@ -10,15 +10,20 @@ const DOCK: Rect = { x: 300, y: 824, w: 600, h: 66 };
 /** One down the left side, as Ubuntu has it by default. */
 const SIDE_DOCK: Rect = { x: 0, y: 32, w: 66, h: 868 };
 
-function harness() {
+function harness(style = SNOW) {
 	const flakes: FakeFlakeView[] = [];
-	const snow = new Snowfall(() => {
-		const flake = new FakeFlakeView();
+	const snow = new Snowfall((look) => {
+		const flake = new FakeFlakeView(look);
 		flakes.push(flake);
 		return flake;
-	});
-	const run = (seconds: number, on: boolean, bar: Rect | null = DOCK) => {
-		for (let t = 0; t < seconds; t += DT) snow.update(DT, on, bar, 48);
+	}, style);
+	const run = (
+		seconds: number,
+		on: boolean,
+		bar: Rect | null = DOCK,
+		icon = 48,
+	) => {
+		for (let t = 0; t < seconds; t += DT) snow.update(DT, on, bar, icon);
 	};
 	return { snow, flakes, run };
 }
@@ -52,21 +57,26 @@ describe("Snowfall", () => {
 		assert.equal(snow.falling, false);
 	});
 
-	for (const [where, bar] of [
-		["along the bottom", DOCK],
-		["down the side", SIDE_DOCK],
+	for (const [where, bar, style, icon] of [
+		["snow along the bottom", DOCK, SNOW, 48],
+		["snow down the side", SIDE_DOCK, SNOW, 48],
+		["snow under small icons", DOCK, SNOW, 24],
+		["confetti along the bottom", DOCK, CONFETTI, 48],
+		["confetti down the side", SIDE_DOCK, CONFETTI, 48],
+		["confetti under small icons", DOCK, CONFETTI, 24],
 	] as const)
-		it(`never leaves an area ${where}`, () => {
-			const { flakes, run } = harness();
+		it(`keeps ${where} inside the area`, () => {
+			const { flakes, run } = harness(style);
 			let shown = 0;
 			for (let i = 0; i < 1200; i++) {
-				run(DT, true, bar);
+				run(DT, true, bar, icon);
 				for (const f of flakes) {
 					if (f.opacity === 0) continue;
 					shown++;
-					// 4 is the largest flake, placed by its top left corner.
-					assert.ok(f.y >= bar.y && f.y + 4 <= bar.y + bar.h, `y ${f.y}`);
-					assert.ok(f.x >= bar.x && f.x + 4 <= bar.x + bar.w, `x ${f.x}`);
+					// Placed by its top left corner.
+					const { width, height } = f.look;
+					assert.ok(f.y >= bar.y && f.y + height <= bar.y + bar.h, `y ${f.y}`);
+					assert.ok(f.x >= bar.x && f.x + width <= bar.x + bar.w, `x ${f.x}`);
 				}
 			}
 			assert.ok(shown > 0);
@@ -112,5 +122,42 @@ describe("Snowfall", () => {
 		snow.destroy();
 		assert.ok(flakes.every((f) => f.destroyed));
 		assert.equal(snow.falling, false);
+	});
+
+	it("is white squares, and confetti is paper in several colours", () => {
+		const looks = (style: typeof SNOW) => {
+			const { flakes, run } = harness(style);
+			run(1, true);
+			return flakes.map((f) => f.look);
+		};
+		const snow = looks(SNOW);
+		assert.ok(snow.every((l) => l.width === l.height));
+		assert.equal(new Set(snow.map((l) => l.colour)).size, 1);
+		const confetti = looks(CONFETTI);
+		assert.ok(confetti.every((l) => l.width !== l.height));
+		assert.ok(new Set(confetti.map((l) => l.colour)).size > 2);
+	});
+
+	it("throws confetti thicker than snow, but no more than 40 pieces", () => {
+		const count = (style: typeof SNOW, bar: Rect) => {
+			const { flakes, run } = harness(style);
+			run(1, true, bar);
+			return flakes.length;
+		};
+		assert.ok(count(CONFETTI, DOCK) > count(SNOW, DOCK));
+		assert.equal(count(CONFETTI, { ...DOCK, w: 5000 }), 40);
+	});
+
+	it("fades confetti in and out, never blinking", () => {
+		const { flakes, run } = harness(CONFETTI);
+		const before = new Map<FakeFlakeView, number>();
+		for (let i = 0; i < 1200; i++) {
+			run(DT, true);
+			for (const f of flakes) {
+				const step = Math.abs(f.opacity - (before.get(f) ?? 0));
+				assert.ok(step < 0.2, `${step} in one tick`);
+				before.set(f, f.opacity);
+			}
+		}
 	});
 });
