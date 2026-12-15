@@ -147,15 +147,25 @@ restart. `npm run test:shell` and `npm run dev` avoid that.
 
 ## Releasing
 
-Bump `version` in `package.json`, commit, then push a matching tag:
+Merging a new version to `main` releases it. Bump `version` in `package.json`
+and `package-lock.json` together:
 
 ```bash
-git tag v1.8.0
-git push origin v1.8.0
+npm version <new version> --no-git-tag-version
 ```
 
-GitHub Actions builds the Windows installer, the portable zip, and the GNOME
-extension zip, and attaches them all to the release.
+Once CI passes on `main`, GitHub Actions tags the commit `v<version>` if that tag
+does not exist yet. It then builds the Windows installer, the portable zip, and
+the GNOME extension zip, and attaches them all to the release. Installed Windows
+apps download it on their own, so merge a version bump only when you mean to
+publish.
+
+If the automatic tag does not happen, push it by hand from the commit to release:
+
+```bash
+git tag v<version>
+git push origin v<version>
+```
 
 ## Licence
 
