@@ -44,7 +44,7 @@ export class SpritePreview {
 	private _index = 0;
 	private _timer = 0;
 
-	/** @param spriteRoot the directory holding `<palette>/<animation>_<n>.svg` */
+	/** @param spriteRoot the directory holding the committed sprites */
 	constructor(spriteRoot: string, manifest: SpriteManifest, size = 48) {
 		this._root = spriteRoot;
 		this._manifest = manifest;

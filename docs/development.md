@@ -36,10 +36,11 @@ restart. `npm run test:shell` and `npm run dev` avoid that.
   Electron overlay on Windows.
 - `tools/gen-sprites.ts` generates all the art as SVG. The output is committed,
   so installing needs no tools.
-- A custom coat, another tail or an accessory is put together from that art
-  while the cats run, once per cat and not per frame. GNOME keeps the result in
-  the session's runtime directory, which is emptied when you log out. Windows
-  keeps it in memory.
+- Each tail has one set of fur frames, shared by every coat: a plain cat, with
+  each pattern's markings in hidden groups. `src/core/looks.ts` picks the pattern,
+  colours it, and adds any accessory while the cats run, once per look and not per
+  frame. GNOME keeps the result in the session's runtime directory, which is
+  emptied when you log out. Windows keeps it in memory.
 - `tests/` mirrors `src/`. The tests run on plain Node with small stubs for the
   GNOME APIs, and they run on any OS.
 

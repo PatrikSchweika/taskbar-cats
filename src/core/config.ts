@@ -38,7 +38,7 @@ export interface Settings extends CatConfig {
 	bowlPositions: number[];
 	/**
 	 * Fur palette per cat, indexed by cat. "" or missing means Auto: the cat
-	 * takes its turn through every palette on disk.
+	 * takes its turn through every palette.
 	 */
 	catPalettes: string[];
 	/**

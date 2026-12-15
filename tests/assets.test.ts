@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PATTERNS, TAILS } from "../src/core/coat.ts";
+import { PALETTES, TAILS } from "../src/core/coat.ts";
 import { ACCESSORIES, SEASON_HATS } from "../src/core/looks.ts";
 
 const CATS = join(
@@ -43,18 +43,16 @@ function paintedRects(svg: string): Rect[] {
 	return out;
 }
 
-/** Where the cats with other tails are, per tail and fur pattern. */
-const tailDirs = manifest.tails.flatMap((tail) =>
-	PATTERNS.map((pattern) => `tails/${tail}/${pattern}`),
-);
+/** Where the cats are: one set for each tail. */
+const furDirs = ["fur", ...manifest.tails.map((tail) => `tails/${tail}`)];
 
 /** Every frame the manifest promises: the cats' and the props'. */
 function everyFrame(): { name: string; svg: string }[] {
 	const names: string[] = [];
-	for (const palette of [...manifest.palettes, ...tailDirs])
+	for (const dir of furDirs)
 		for (const [animation, count] of Object.entries(manifest.animations))
 			for (let i = 0; i < count; i++)
-				names.push(`${palette}/${animation}_${i}.svg`);
+				names.push(`${dir}/${animation}_${i}.svg`);
 	for (const [prop, count] of Object.entries(manifest.props))
 		for (let i = 0; i < count; i++) names.push(`props/${prop}_${i}.svg`);
 	return names.map((name) => ({
@@ -113,10 +111,10 @@ describe("generated accessories", () => {
 
 describe("generated sprites", () => {
 	it("has every frame the manifest promises", () => {
-		for (const palette of manifest.palettes)
+		for (const dir of furDirs)
 			for (const [animation, count] of Object.entries(manifest.animations))
 				for (let i = 0; i < count; i++) {
-					const file = join(CATS, palette, `${animation}_${i}.svg`);
+					const file = join(CATS, dir, `${animation}_${i}.svg`);
 					assert.ok(existsSync(file), `missing ${file}`);
 				}
 		for (const [prop, count] of Object.entries(manifest.props))
@@ -132,11 +130,6 @@ describe("generated sprites", () => {
 			readdirSync(join(CATS, "tails")).sort(),
 			[...TAILS].sort(),
 		);
-		for (const tail of TAILS)
-			assert.deepEqual(
-				readdirSync(join(CATS, "tails", tail)).sort(),
-				[...PATTERNS].sort(),
-			);
 	});
 
 	it("has the furniture and the mouse the simulation asks for", () => {
@@ -158,13 +151,20 @@ describe("generated sprites", () => {
 			Object.values(table).reduce((n, c) => n + c, 0);
 		const svgs = (dir: string) =>
 			readdirSync(join(CATS, dir)).filter((f) => f.endsWith(".svg")).length;
-		for (const palette of [...manifest.palettes, ...tailDirs])
-			assert.equal(
-				svgs(palette),
-				count(manifest.animations),
-				`${palette} has ${svgs(palette)}`,
-			);
+		for (const dir of furDirs)
+			assert.equal(svgs(dir), count(manifest.animations), dir);
 		assert.equal(svgs("props"), count(manifest.props));
+		assert.deepEqual(readdirSync(CATS).sort(), [
+			"accessories",
+			"fur",
+			"manifest.json",
+			"props",
+			"tails",
+		]);
+	});
+
+	it("offers exactly the palettes there are colours for", () => {
+		assert.deepEqual(manifest.palettes, Object.keys(PALETTES).sort());
 	});
 
 	it("draws every frame on the same 32x32 grid", () => {

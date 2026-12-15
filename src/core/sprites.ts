@@ -1,21 +1,23 @@
 /**
  * The sprite manifest, and the rules for reading it, without any file I/O.
  *
- * Cat frames live at assets/cats/<palette>/<animation>_<n>.svg, cats with
- * another tail at assets/cats/tails/<tail>/<pattern>/<animation>_<n>.svg, what a
- * cat can wear at assets/cats/accessories/<name>/<animation>_<n>.svg, and the props
- * (beds, scratching posts, the mouse) at assets/cats/props/<name>_<n>.svg; all
- * are described by assets/cats/manifest.json, so neither platform has to guess
+ * Cat frames live at assets/cats/fur/<animation>_<n>.svg, and those of a cat
+ * with another tail at assets/cats/tails/<tail>/<animation>_<n>.svg;
+ * core/looks.ts colours them for every coat. What a cat can wear is at
+ * assets/cats/accessories/<name>/<animation>_<n>.svg, and the props (beds,
+ * scratching posts, the mouse) at assets/cats/props/<name>_<n>.svg. All are
+ * described by assets/cats/manifest.json, so neither platform has to guess
  * frame counts. GNOME loads those paths through Gio; the Windows renderer
  * fetches them as URLs. Only the loading differs, so only the loading is
  * platform code.
  */
 
 export interface SpriteManifest {
+	/** The fixed palettes on offer, in the order Auto takes turns through them. */
 	palettes: string[];
 	animations: Record<string, number>;
 	/**
-	 * Frame counts for the props, which have no palette. Optional so a manifest
+	 * Frame counts for the props, which have no coat. Optional so a manifest
 	 * from before props existed still loads — the cats then simply have no
 	 * furniture to use.
 	 */
@@ -25,6 +27,9 @@ export interface SpriteManifest {
 	/** The tails besides the regular one. Optional like props. */
 	tails?: string[];
 }
+
+/** The directory under the sprite root that holds the cats with a regular tail. */
+const FUR_DIR = "fur";
 
 /** The directory under the sprite root that holds the prop frames. */
 export const PROPS_DIR = "props";
@@ -68,13 +73,18 @@ export function parseManifest(text: string, where: string): SpriteManifest {
 	return parsed;
 }
 
-/** The relative path of one frame, in the layout the generator writes. */
-export function framePath(
-	palette: string,
+/**
+ * The relative path of one cat frame, in the layout the generator writes.
+ *
+ * @param tail null for the regular one.
+ */
+export function furPath(
+	tail: string | null,
 	animation: string,
 	frame: number,
 ): string {
-	return `${palette}/${animation}_${frame}.svg`;
+	const dir = tail ? `${TAILS_DIR}/${tail}` : FUR_DIR;
+	return `${dir}/${animation}_${frame}.svg`;
 }
 
 /** The relative path of one accessory frame. */
@@ -83,17 +93,7 @@ export function accessoryPath(
 	animation: string,
 	frame: number,
 ): string {
-	return `${ACCESSORIES_DIR}/${framePath(name, animation, frame)}`;
-}
-
-/** The relative path of one frame of a cat with another tail. */
-export function tailPath(
-	tail: string,
-	pattern: string,
-	animation: string,
-	frame: number,
-): string {
-	return `${TAILS_DIR}/${tail}/${framePath(pattern, animation, frame)}`;
+	return `${ACCESSORIES_DIR}/${name}/${animation}_${frame}.svg`;
 }
 
 /** The relative path of one prop frame. */
@@ -101,14 +101,12 @@ export function propFramePath(name: string, frame: number): string {
 	return `${PROPS_DIR}/${name}_${frame}.svg`;
 }
 
-/** Every (palette, animation, frame) the manifest promises. */
+/** Every (animation, frame) the manifest promises of each tail. */
 export function* eachFrame(
 	manifest: SpriteManifest,
-): Generator<{ palette: string; animation: string; frame: number }> {
-	for (const palette of manifest.palettes)
-		for (const [animation, count] of Object.entries(manifest.animations))
-			for (let frame = 0; frame < count; frame++)
-				yield { palette, animation, frame };
+): Generator<{ animation: string; frame: number }> {
+	for (const [animation, count] of Object.entries(manifest.animations))
+		for (let frame = 0; frame < count; frame++) yield { animation, frame };
 }
 
 /** Every (prop, frame) the manifest promises. */
@@ -135,11 +133,11 @@ export function previewAnimation(
 }
 
 /**
- * A {@link SpriteSource} over frame handles already loaded by a platform.
+ * The frames shown as they were committed, loaded by a platform.
  *
- * Cat frames are keyed '<palette>/<animation>'; an unknown animation falls back
- * to idle so a new state can never blank a cat out. Prop frames are kept apart
- * so a palette could be named 'props' without colliding.
+ * That is the props, and the cat's bare fur: a plain cat with a regular tail,
+ * which stands in for a look that could not be composed. An unknown animation
+ * falls back to idle so a new state can never blank a cat out.
  */
 export class FrameTable<H> {
 	readonly palettes: readonly string[];
@@ -153,20 +151,18 @@ export class FrameTable<H> {
 		this.animations = manifest.animations;
 		this.props = manifest.props ?? {};
 		this._frames = new Map();
-		for (const { palette, animation, frame } of eachFrame(manifest))
-			push(this._frames, `${palette}/${animation}`, () =>
-				load(framePath(palette, animation, frame)),
+		for (const { animation, frame } of eachFrame(manifest))
+			push(this._frames, animation, () =>
+				load(furPath(null, animation, frame)),
 			);
 		this._props = new Map();
 		for (const { name, frame } of eachPropFrame(manifest))
 			push(this._props, name, () => load(propFramePath(name, frame)));
 	}
 
-	frames(palette: string, animation: string): readonly H[] {
+	frames(animation: string): readonly H[] {
 		return (
-			this._frames.get(`${palette}/${animation}`) ??
-			this._frames.get(`${palette}/${FALLBACK_ANIMATION}`) ??
-			[]
+			this._frames.get(animation) ?? this._frames.get(FALLBACK_ANIMATION) ?? []
 		);
 	}
 

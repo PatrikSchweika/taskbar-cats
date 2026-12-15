@@ -19,7 +19,7 @@ const dressed = (accessory: string): Look =>
 		MANIFEST.palettes,
 		null,
 	);
-const STOCK = dressed("");
+const BARE = dressed("");
 const RED = dressed("collar #ff0000");
 const BLUE = dressed("collar #0000ff");
 
@@ -50,15 +50,19 @@ function harness(over: Partial<LookIO<string>> = {}) {
 }
 
 describe("Wardrobe", () => {
-	it("hands a fixed palette straight over, touching no files", async () => {
+	it("makes a cat with nothing on from the shared fur alone", async () => {
 		const { wardrobe, reads } = harness();
-		wardrobe.wear([STOCK]);
+		wardrobe.wear([BARE]);
 		await settle();
 		assert.deepEqual(wardrobe.frames("black", "idle"), [
 			"black/idle_0.svg",
 			"black/idle_1.svg",
 		]);
-		assert.deepEqual(reads, []);
+		assert.deepEqual(reads.sort(), [
+			"fur/idle_0.svg",
+			"fur/idle_1.svg",
+			"fur/walk_0.svg",
+		]);
 	});
 
 	it("has nothing to show until a look is whole, then all of it", async () => {
@@ -73,7 +77,7 @@ describe("Wardrobe", () => {
 		assert.deepEqual(
 			wardrobe.frames(RED.key, "moonwalk"),
 			wardrobe.frames(RED.key, "idle"),
-			"an unknown animation is idle, as for the palettes",
+			"an unknown animation is idle",
 		);
 		assert.equal(made.length, 3);
 	});
@@ -102,11 +106,11 @@ describe("Wardrobe", () => {
 		await settle();
 		assert.deepEqual(wardrobe.frames(RED.key, "idle"), []);
 		assert.equal(wardrobe.frames(BLUE.key, "idle").length, 2);
-		wardrobe.wear([STOCK]);
+		wardrobe.wear([BARE]);
 		assert.deepEqual(wardrobe.frames(BLUE.key, "idle"), []);
 	});
 
-	it("shows the plain palette when a look cannot be made, and says why once", async () => {
+	it("shows a plain cat when a look cannot be made, and says why once", async () => {
 		const { wardrobe, errors } = harness({
 			read: async () => {
 				throw new Error("gone");
@@ -114,7 +118,7 @@ describe("Wardrobe", () => {
 		});
 		wardrobe.wear([RED]);
 		await settle();
-		assert.deepEqual(wardrobe.frames(RED.key, "walk"), ["black/walk_0.svg"]);
+		assert.deepEqual(wardrobe.frames(RED.key, "walk"), ["fur/walk_0.svg"]);
 		assert.equal(errors.length, 1);
 	});
 

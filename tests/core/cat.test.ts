@@ -50,6 +50,30 @@ function makeCat(
 }
 
 describe("Cat", () => {
+	it("shows its look on the very next tick once that is made", () => {
+		// A look is composed in the background. Waiting for the animation to step
+		// would leave a new cat invisible for most of a second when it sits.
+		const sprites = fakeSprites();
+		const { frames } = sprites;
+		let made = false;
+		sprites.frames = (look, animation) => (made ? frames(look, animation) : []);
+		const view = new FakeCatView();
+		const cat = new Cat({
+			view,
+			sprites,
+			look: "tabby-orange",
+			size: 48,
+			x: 800,
+			index: 0,
+		});
+		const before = view.frame;
+		run([cat], makeContext(), 0.02);
+		assert.equal(view.frame, before, "nothing to show yet");
+		made = true;
+		run([cat], makeContext(), 0.02);
+		assert.equal((view.frame as { look: string }).look, "tabby-orange");
+	});
+
 	describe("placement", () => {
 		it("stands with its feet exactly on the floor", () => {
 			const cat = makeCat({ size: 48 });

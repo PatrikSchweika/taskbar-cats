@@ -9,8 +9,7 @@
  *
  * Besides the regular tail, a cat can have one of TAILS. Those are whole cats
  * too, because the outline runs round cat and tail as one shape and a tail laid
- * over a finished cat would show a seam. There is one set for each fur pattern,
- * which the runtime repaints in the cat's own colours.
+ * over a finished cat would show a seam.
  *
  * The props — a bed, a scratching post and the mouse — are drawn on the same
  * grid with the same tools, so they scale with the cats and share the outline.
@@ -20,8 +19,12 @@
  * runtime (src/core/looks.ts) lays them over a coat, so one set of frames fits
  * every cat.
  *
- * Output: src/assets/cats/<palette>/<anim>_<n>.svg
- *         src/assets/cats/tails/<tail>/<pattern>/<anim>_<n>.svg
+ * There is one set of cats for each tail, not one per coat. Each frame is a plain
+ * cat plus, hidden, the cells that every fur pattern paints over it; the same
+ * runtime code picks the pattern and the colours.
+ *
+ * Output: src/assets/cats/fur/<anim>_<n>.svg
+ *         src/assets/cats/tails/<tail>/<anim>_<n>.svg
  *         src/assets/cats/accessories/<name>/<anim>_<n>.svg
  *         src/assets/cats/props/<prop>_<n>.svg
  * Run:    npm run sprites
@@ -33,8 +36,10 @@ import { fileURLToPath } from "node:url";
 import {
 	accessoryPalette,
 	DEFAULT_ACCESSORY_COLOUR,
+	FALLBACK_PALETTE,
+	fixedPalette,
 	PALETTES,
-	PATTERN_PALETTES,
+	PATTERNS,
 	type Palette,
 	TAILS,
 	type TailName,
@@ -1204,8 +1209,10 @@ const HEART_COLOUR = "#e5484d";
  * Run-length merge each row into <rect> elements, grouped by cell role. The
  * role is kept as the group's class, which is what lets the runtime repaint a
  * frame: going by colour would confuse roles that happen to share one.
+ *
+ * @param attributes more of them for every group, with a leading space.
  */
-export function toSvg(c: Canvas, pal: Palette): string {
+function toGroups(c: Canvas, pal: Palette, attributes = ""): string[] {
 	const runs = new Map<Cell, [number, number, number][]>();
 	for (let y = 0; y < c.size; y++) {
 		let x = 0;
@@ -1224,21 +1231,68 @@ export function toSvg(c: Canvas, pal: Palette): string {
 		}
 	}
 
-	const out = [
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${c.size} ${c.size}" ` +
-			`width="${c.size}" height="${c.size}" shape-rendering="crispEdges">`,
-	];
+	const out: string[] = [];
 	for (const ch of ORDER) {
 		const cells = runs.get(ch);
 		const colour = ch === "H" ? HEART_COLOUR : pal[ch as keyof Palette];
 		if (!cells || typeof colour !== "string") continue;
-		out.push(`<g class="${ch}" fill="${colour}">`);
+		out.push(`<g class="${ch}" fill="${colour}"${attributes}>`);
 		for (const [x, y, w] of cells)
 			out.push(`<rect x="${x}" y="${y}" width="${w}" height="1"/>`);
 		out.push("</g>");
 	}
-	out.push("</svg>");
-	return `${out.join("\n")}\n`;
+	return out;
+}
+
+function toDocument(groups: string[]): string {
+	const head =
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}" ` +
+		`width="${SIZE}" height="${SIZE}" shape-rendering="crispEdges">`;
+	return `${[head, ...groups, "</svg>"].join("\n")}\n`;
+}
+
+/** One finished drawing as an SVG. */
+export function toSvg(c: Canvas, pal: Palette): string {
+	return toDocument(toGroups(c, pal));
+}
+
+/**
+ * One cat frame for every coat: a plain cat, then for each pattern the cells it
+ * paints differently, hidden until `composeFrame` in src/core/looks.ts shows
+ * the one a cat has. Left alone, the file is a plain cat.
+ */
+export function furSvg(plan: PlanName, params: Pose): string {
+	const { B, D, L, K, E, P, W } = fixedPalette(FALLBACK_PALETTE);
+	const pal: Palette = { B, D, L, K, E, P, W };
+	const plain = buildFrame(pal, plan, params);
+	const groups = toGroups(plain, pal);
+	for (const pattern of PATTERNS) {
+		if (pattern === "plain") continue;
+		const marked = buildFrame({ ...pal, [pattern]: true }, plan, params);
+		groups.push(
+			...toGroups(
+				markings(plain, marked),
+				pal,
+				` data-pattern="${pattern}" display="none"`,
+			),
+		);
+	}
+	return toDocument(groups);
+}
+
+/** Only the cells where `marked` differs from the `plain` cat underneath. */
+function markings(plain: Canvas, marked: Canvas): Canvas {
+	const c = new Canvas();
+	marked.g.forEach((row, y) => {
+		row.forEach((cell, x) => {
+			if (cell === plain.g[y]?.[x]) return;
+			// Laid on top, a pattern can recolour the cat but not cut into it.
+			if (cell === TRANSPARENT)
+				throw new Error(`a pattern erases the cat at ${x},${y}`);
+			(c.g[y] as Cell[])[x] = cell;
+		});
+	});
+	return c;
 }
 
 export function buildFrame(pal: Palette, plan: PlanName, params: Pose): Canvas {
@@ -1278,37 +1332,24 @@ function main(): void {
 	rmSync(root, { recursive: true, force: true });
 
 	let total = 0;
-	for (const [name, pal] of Object.entries(PALETTES)) {
-		const dir = join(root, name);
-		mkdirSync(dir, { recursive: true });
+	for (const tail of [undefined, ...TAILS]) {
+		const dir = tail ? join("tails", tail) : "fur";
+		mkdirSync(join(root, dir), { recursive: true });
 		for (const [anim, [plan, frames]] of Object.entries(POSES)) {
 			frames.forEach((params, i) => {
-				const c = buildFrame(pal, plan, params);
-				checkFrame(c, `${name}/${anim}_${i}`);
-				writeFileSync(join(dir, `${anim}_${i}.svg`), toSvg(c, pal));
+				const pose = { ...params, tail };
+				const file = join(dir, `${anim}_${i}.svg`);
+				for (const [name, pal] of Object.entries(PALETTES))
+					checkFrame(buildFrame(pal, plan, pose), `${name} ${file}`);
+				writeFileSync(join(root, file), furSvg(plan, pose));
 				total += 1;
 			});
 		}
 	}
 	const palettes = Object.keys(PALETTES).length;
-	console.log(`wrote ${total} frames for ${palettes} palettes into ${root}`);
-
-	let tailed = 0;
-	for (const tail of TAILS)
-		for (const [pattern, palette] of Object.entries(PATTERN_PALETTES)) {
-			const pal = PALETTES[palette] as Palette;
-			const dir = join(root, "tails", tail, pattern);
-			mkdirSync(dir, { recursive: true });
-			for (const [anim, [plan, frames]] of Object.entries(POSES)) {
-				frames.forEach((params, i) => {
-					const c = buildFrame(pal, plan, { ...params, tail });
-					checkFrame(c, `tails/${tail}/${pattern}/${anim}_${i}`);
-					writeFileSync(join(dir, `${anim}_${i}.svg`), toSvg(c, pal));
-					tailed += 1;
-				});
-			}
-		}
-	console.log(`wrote ${tailed} frames with other tails`);
+	console.log(
+		`wrote ${total} frames for ${palettes} palettes and ${TAILS.length + 1} tails`,
+	);
 
 	let worn = 0;
 	for (const name of Object.keys(ACCESSORIES) as AccessoryName[]) {

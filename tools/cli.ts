@@ -19,7 +19,6 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PATTERNS } from "../src/core/coat.ts";
 import { writeZipFromDirectory } from "./zip.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -214,10 +213,8 @@ function validate(): boolean {
 			}
 		};
 		const worn = accessories.map((name) => `accessories/${name}`);
-		const tailed = tails.flatMap((tail) =>
-			PATTERNS.map((pattern) => `tails/${tail}/${pattern}`),
-		);
-		for (const dir of [...palettes, ...tailed, ...worn])
+		const tailed = tails.map((tail) => `tails/${tail}`);
+		for (const dir of ["fur", ...tailed, ...worn])
 			for (const [anim, frames] of Object.entries(animations))
 				for (let i = 0; i < frames; i++) expect(`${dir}/${anim}_${i}.svg`);
 		for (const [prop, frames] of Object.entries(props))

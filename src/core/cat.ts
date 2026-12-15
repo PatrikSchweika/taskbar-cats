@@ -176,6 +176,8 @@ export class Cat {
 	private _look = "";
 	private _frame = 0;
 	private _frameTime = 0;
+	/** Whether the look had nothing to show yet when it was last drawn. */
+	private _unmade = false;
 	private _target: number;
 	private _wanderIn: number;
 	private _scratchIcon: IconRect | null = null;
@@ -372,11 +374,14 @@ export class Cat {
 
 	private _applyFrame(): void {
 		const frames = this._sprites.frames(this.look, this.state);
-		if (!frames.length) return;
+		this._unmade = !frames.length;
+		if (this._unmade) return;
 		this.view.setFrame(frames[this._frame % frames.length]);
 	}
 
 	private _advanceAnimation(dt: number, fps: number): void {
+		// A look shows as soon as it is made, not when the next frame is due.
+		if (this._unmade) this._applyFrame();
 		const rate = fps * (FRAME_RATE_SCALE[this.state] ?? 1);
 		if (rate <= 0) return;
 		this._frameTime += dt;

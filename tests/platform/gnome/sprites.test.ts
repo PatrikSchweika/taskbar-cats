@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { resolveCatLook } from "../../../src/core/looks.ts";
 import { SpriteSet } from "../../../src/platform/gnome/sprites.ts";
+import { makeSettings } from "../../support/core/harness.ts";
 import { resetEnv, testEnv } from "../../support/gnome/env.ts";
-import Gio from "../../support/gnome/stubs/Gio.ts";
+import Gio, { __finishIO } from "../../support/gnome/stubs/Gio.ts";
 
 const SRC = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -36,6 +38,15 @@ function loadOrFail(): SpriteSet {
 	return set;
 }
 
+/** A loaded set with a cat in `palette`, its frames made. */
+async function wearing(palette: string): Promise<SpriteSet> {
+	const set = loadOrFail();
+	const settings = makeSettings({ catPalettes: [palette] });
+	set.wear([resolveCatLook(settings, 0, set.palettes, null)]);
+	await __finishIO();
+	return set;
+}
+
 describe("SpriteSet", () => {
 	beforeEach(() => resetEnv());
 
@@ -55,8 +66,8 @@ describe("SpriteSet", () => {
 			assert.ok(set.animations[animation] >= 1, `missing ${animation}`);
 	});
 
-	it("hands out one icon per frame, pointing at the right file", () => {
-		const set = loadOrFail();
+	it("hands out one icon per frame, pointing at the right file", async () => {
+		const set = await wearing("tabby-orange");
 		const frames = set.frames("tabby-orange", "walk");
 		assert.equal(frames.length, set.animations.walk);
 		const paths = frames.map((f) => (f as unknown as { path: string }).path);
@@ -75,13 +86,14 @@ describe("SpriteSet", () => {
 		assert.equal(set.propFrames("scratcher").length, 2);
 	});
 
-	it("falls back to idle for an animation it does not have", () => {
-		const set = loadOrFail();
+	it("falls back to idle for an animation it does not have", async () => {
+		const set = await wearing("tabby-orange");
 		const fallback = set.frames("tabby-orange", "moonwalk");
+		assert.ok(fallback.length > 0);
 		assert.deepEqual(fallback, set.frames("tabby-orange", "idle"));
 	});
 
-	it("returns nothing for a palette it does not have", () => {
+	it("returns nothing for a look nobody wears", () => {
 		assert.deepEqual(loadOrFail().frames("chartreuse", "walk"), []);
 	});
 

@@ -3,17 +3,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	PALETTES,
-	PATTERNS,
-	parseCoat,
-	parseTail,
-	TAILS,
-} from "../../src/core/coat.ts";
+import { PALETTES, parseCoat, parseTail, TAILS } from "../../src/core/coat.ts";
 import {
 	composeFrame,
 	formatAccessory,
-	isStock,
 	type Look,
 	lookPaths,
 	parseAccessory,
@@ -52,24 +45,21 @@ describe("resolveCatLook", () => {
 	it("is just the palette for a cat with nothing on", () => {
 		const l = look({ catPalettes: ["siamese"] });
 		assert.equal(l.key, "siamese");
-		assert.equal(isStock(l), true);
+		assert.deepEqual(l.coat, PALETTES.siamese);
+		assert.deepEqual(l.layers, []);
 	});
 
-	it("gives a custom coat the frames that have its pattern", () => {
-		for (const [pattern, palette] of [
-			["plain", "black"],
-			["stripes", "grey-tabby"],
-			["points", "siamese"],
-			["patches", "calico"],
-		]) {
-			const l = look({
-				catPalettes: ["custom"],
-				catCoats: [`${pattern} #112233 #445566 #778899`],
-			});
-			assert.equal(l.palette, palette);
-			assert.equal(l.coat?.B, "#112233");
-			assert.equal(isStock(l), false);
-		}
+	it("gives a custom coat its own colours", () => {
+		const l = look({ catPalettes: ["custom"], catCoats: [COAT] });
+		assert.equal(l.coat.B, "#112233");
+		assert.equal(l.coat.stripes, true);
+	});
+
+	it("still colours a cat whose palette has no colours", () => {
+		// The manifest names the palettes; the colours are code.
+		const l = resolveCatLook(makeSettings(), 0, ["chartreuse"], null);
+		assert.equal(l.key, "chartreuse");
+		assert.deepEqual(l.coat, PALETTES["tabby-orange"]);
 	});
 
 	it("ignores a stored coat until the cat is set to wear it", () => {
@@ -77,7 +67,7 @@ describe("resolveCatLook", () => {
 			look({ catPalettes: ["black"], catCoats: [COAT] }).key,
 			"black",
 		);
-		assert.equal(look({ catCoats: [COAT] }).coat, null);
+		assert.equal(look({ catCoats: [COAT] }).key, AVAILABLE[0]);
 	});
 
 	it("falls back to Auto for a coat that does not parse", () => {
@@ -113,17 +103,17 @@ describe("resolveCatLook", () => {
 			[{ christmasHats: false }, "christmas"],
 			[{ newYearHats: false }, "new-year"],
 		] as const)
-			assert.equal(isStock(look(over, season)), true, season);
+			assert.deepEqual(look(over, season).layers, [], season);
 	});
 
 	it("keeps each season's hat to its own switch", () => {
-		assert.equal(isStock(look({ newYearHats: false }, "christmas")), false);
-		assert.equal(isStock(look({ christmasHats: false }, "new-year")), false);
+		assert.equal(look({ newYearHats: false }, "christmas").layers.length, 1);
+		assert.equal(look({ christmasHats: false }, "new-year").layers.length, 1);
 	});
 
 	it("drops an accessory that does not parse", () => {
 		for (const junk of ["bell", "crown #00ff00", "bell red", "bell ../../x"])
-			assert.equal(isStock(look({ catAccessories: [junk] })), true, junk);
+			assert.deepEqual(look({ catAccessories: [junk] }).layers, [], junk);
 	});
 
 	it("never offers a season's hat as an accessory", () => {
@@ -136,12 +126,8 @@ describe("resolveCatLook", () => {
 			for (const palette of AVAILABLE) {
 				const l = look({ catPalettes: [palette], catTails: [tail] });
 				assert.equal(l.key, `${palette}+${tail}`);
-				assert.equal(l.palette, palette, "what it falls back to");
-				assert.equal(isStock(l), false);
-				const { base } = lookPaths(l, "sit", 0);
-				const pattern = base.match(/^tails\/(\w+)\/(\w+)\/sit_0\.svg$/);
-				assert.equal(pattern?.[1], tail);
-				assert.ok(PATTERNS.some((p) => p === pattern?.[2]));
+				assert.deepEqual(l.coat, PALETTES[palette]);
+				assert.equal(lookPaths(l, "sit", 0).base, `tails/${tail}/sit_0.svg`);
 			}
 	});
 
@@ -149,7 +135,8 @@ describe("resolveCatLook", () => {
 		for (const catTails of [[], [""], ["../x"], ["LONG"], ["", "long"]]) {
 			const l = look({ catTails });
 			assert.equal(l.tail, null);
-			assert.equal(isStock(l), true);
+			assert.equal(l.key, AVAILABLE[0]);
+			assert.equal(lookPaths(l, "sit", 0).base, "fur/sit_0.svg");
 		}
 		assert.equal(parseTail("long"), "long");
 		assert.equal(parseTail("toString"), null);
@@ -210,14 +197,34 @@ describe("composeFrame", () => {
 		assert.equal(roles.E, "#708090");
 		assert.equal(roles.W, "#ffffff");
 		assert.notEqual(roles.L, "#ffffff");
-		assert.ok(!svg.includes(PALETTES.black?.B ?? "?"), "no old fur left");
+		assert.ok(
+			!svg.includes(PALETTES["tabby-orange"]?.B ?? "?"),
+			"old fur left",
+		);
+	});
+
+	it("draws the coat's own pattern and leaves the others out", () => {
+		const groups = (pattern: string) =>
+			compose(
+				look({
+					catPalettes: ["custom"],
+					catCoats: [`${pattern} #102030 #405060 #708090`],
+				}),
+			);
+		const plain = groups("plain");
+		const drawn = ["stripes", "points", "patches"].map(groups);
+		for (const svg of [plain, ...drawn])
+			assert.doesNotMatch(svg, /display|data-pattern/);
+		assert.equal(new Set([plain, ...drawn]).size, 4);
+		// Each is the plain cat with its markings painted over it.
+		const body = plain.slice(0, plain.lastIndexOf("</svg>"));
+		for (const svg of drawn) assert.ok(svg.startsWith(body));
 	});
 
 	it("only changes the tail when the tail is all that changes", () => {
-		// The frames with other tails exist in one palette per pattern. A cat in
-		// any other has to come out in exactly its own colours.
+		// The frames are stored in one palette's colours. A cat in any other has to
+		// come out in exactly its own.
 		for (const [name, palette] of Object.entries(PALETTES)) {
-			const own = new Map(fills(read(`${name}/walk_0.svg`)));
 			for (const tail of TAILS) {
 				const svg = compose(
 					look({ catPalettes: [name], catTails: [tail] }),
@@ -226,7 +233,7 @@ describe("composeFrame", () => {
 				for (const [role, colour] of fills(svg))
 					assert.equal(
 						colour,
-						own.get(role) ?? palette[role as keyof typeof palette],
+						palette[role as keyof typeof palette],
 						`${name}/${tail}: ${role}`,
 					);
 			}
