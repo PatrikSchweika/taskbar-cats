@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { CAT_NAMES, CATS_KEY, LEGACY_CAT_KEYS } from "../../src/core/cats.ts";
 import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
@@ -133,6 +134,17 @@ describe("settings", () => {
 			assert.equal(key.default, "[]");
 		});
 
+		it("cats is a string list defaulting to empty", () => {
+			assert.equal(schema.get(CATS_KEY)?.type, "as");
+			assert.equal(schema.get(CATS_KEY)?.default, "[]");
+		});
+
+		it("keeps every replaced per-cat key, to convert from", () => {
+			for (const key of Object.values(LEGACY_CAT_KEYS))
+				assert.ok(schema.has(key), key);
+			assert.equal(schema.get(LEGACY_CAT_KEYS.count)?.default, "3");
+		});
+
 		it(`${HOTKEY_KEY} is a string list defaulting to ${DEFAULT_HOTKEY}`, () => {
 			const key = schema.get(HOTKEY_KEY);
 			assert.ok(key, `${HOTKEY_KEY} is missing from the schema`);
@@ -157,6 +169,8 @@ describe("settings", () => {
 			// Windows.
 			const known = new Set<string>([
 				ARRANGE_KEY,
+				CATS_KEY,
+				...Object.values(LEGACY_CAT_KEYS),
 				CAT_SIZES_KEY,
 				HOTKEY_KEY,
 				...Object.values(INT_SETTINGS).map((s) => s.key),
@@ -199,6 +213,15 @@ describe("settings", () => {
 
 		it("rounds a fractional count", () => {
 			assert.equal(normalizeSettings({ "cat-count": 3.7 }).count, 4);
+		});
+
+		it("reads the cats, or makes them from the old settings", () => {
+			const s = normalizeSettings({ "cat-count": 2, "cat-names": ["Bean"] });
+			assert.deepEqual(
+				s.cats.map((c) => c.name),
+				["Bean", CAT_NAMES[0]],
+			);
+			assert.deepEqual(normalizeSettings(toStorage(s)).cats, s.cats);
 		});
 
 		it("round-trips through storage", () => {

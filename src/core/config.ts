@@ -7,10 +7,19 @@
  * from this table.
  */
 import type { CatConfig } from "./cat.js";
-import { CAT_SIZE_MAX, CAT_SIZE_MIN } from "./cats.js";
+import {
+	CAT_SIZE_MAX,
+	CAT_SIZE_MIN,
+	CATS_KEY,
+	type CatRecord,
+	convertLegacyCats,
+	readCats,
+} from "./cats.js";
 import { formatAccelerator, parseAccelerator } from "./hotkey.js";
 
 export interface Settings extends CatConfig {
+	/** The cats, in the order the settings list them. Never empty. */
+	cats: CatRecord[];
 	count: number;
 	wiggleIcons: boolean;
 	/** Idle cats sometimes chase, play-fight or groom each other. */
@@ -226,6 +235,7 @@ export function normalizePositions(raw: unknown): number[] {
 
 export function defaultSettings(): Settings {
 	const out = {
+		cats: convertLegacyCats({}),
 		bedPositions: [] as number[],
 		scratcherPositions: [] as number[],
 		bowlPositions: [] as number[],
@@ -268,6 +278,7 @@ export function normalizeSettings(raw: unknown): Settings {
 			? (raw as Record<string, unknown>)
 			: {};
 	const out = defaultSettings();
+	out.cats = readCats(src).cats;
 
 	for (const [name, spec] of Object.entries(INT_SETTINGS)) {
 		if (spec.key in src)
@@ -302,7 +313,7 @@ export function normalizeSettings(raw: unknown): Settings {
 
 /** Settings back out as the flat, GSettings-keyed object stored on disk. */
 export function toStorage(settings: Settings): Record<string, unknown> {
-	const out: Record<string, unknown> = {};
+	const out: Record<string, unknown> = { [CATS_KEY]: settings.cats };
 	for (const [name, spec] of Object.entries(INT_SETTINGS))
 		out[spec.key] = (settings as unknown as Record<string, number>)[name];
 	for (const [name, spec] of Object.entries(BOOL_SETTINGS))

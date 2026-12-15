@@ -13,6 +13,7 @@ import {
 	resetAllPositions,
 } from "../../core/arrange.js";
 import { SCRATCH_SECONDS } from "../../core/cat.js";
+import { CATS_KEY } from "../../core/cats.js";
 import {
 	ACTIVE_INTERVAL_MS,
 	type Bounds,
@@ -40,6 +41,7 @@ import {
 } from "../../core/config.js";
 import { ArrangeBar } from "./arrangeBar.js";
 import { CatLayer } from "./catLayer.js";
+import { loadCats } from "./cats.js";
 import { DockTracker, iconActor } from "./dockTracker.js";
 import { IconWiggler } from "./iconWiggle.js";
 import { SpriteSet } from "./sprites.js";
@@ -251,6 +253,7 @@ export default class TaskbarCatsExtension extends Extension {
 	private _readConfig(rt: Runtime): void {
 		const s = rt.settings;
 		const cfg = defaultSettings();
+		cfg.cats = loadCats(s);
 		for (const [name, spec] of Object.entries(INT_SETTINGS))
 			(cfg as unknown as Record<string, number>)[name] = s.get_int(spec.key);
 		for (const [name, spec] of Object.entries(BOOL_SETTINGS))
@@ -282,6 +285,7 @@ export default class TaskbarCatsExtension extends Extension {
 		if (!rt || this._savingPositions) return;
 		this._readConfig(rt);
 		if (
+			key === CATS_KEY ||
 			key === INT_SETTINGS.count.key ||
 			key === INT_SETTINGS.beds.key ||
 			key === INT_SETTINGS.scratchers.key ||

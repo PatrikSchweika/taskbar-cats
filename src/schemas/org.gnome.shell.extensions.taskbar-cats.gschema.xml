@@ -3,11 +3,17 @@
   <schema id="org.gnome.shell.extensions.taskbar-cats"
           path="/org/gnome/shell/extensions/taskbar-cats/">
 
+    <key name="cats" type="as">
+      <default>[]</default>
+      <summary>The cats</summary>
+      <description>One JSON object per cat, with its id, name, fur, coat, tail, accessory and size. Empty until the cats are first made, from the keys below that this one replaces.</description>
+    </key>
+
     <key name="cat-count" type="i">
       <default>3</default>
       <range min="1" max="8"/>
       <summary>Number of cats</summary>
-      <description>How many cats live on the dock.</description>
+      <description>Replaced by "cats", and only read to make them after an update. How many cats live on the dock.</description>
     </key>
 
     <key name="max-speed" type="i">
@@ -131,37 +137,37 @@
     <key name="cat-palettes" type="as">
       <default>[]</default>
       <summary>Fur palette of each cat</summary>
-      <description>One entry per cat: a palette name, or an empty string to take a turn through every palette. Missing entries mean the same.</description>
+      <description>Replaced by "cats", and only read to make them after an update. One entry per cat: a palette name, or an empty string to take a turn through every palette. Missing entries mean the same.</description>
     </key>
 
     <key name="cat-names" type="as">
       <default>[]</default>
       <summary>Name of each cat</summary>
-      <description>One entry per cat, shown in the settings and on the cat's name tag. Empty or missing means "Cat N".</description>
+      <description>Replaced by "cats", and only read to make them after an update. One entry per cat, shown in the settings and on the cat's name tag. Empty or missing means "Cat N".</description>
     </key>
 
     <key name="cat-sizes" type="ai">
       <default>[]</default>
       <summary>Size of each cat in pixels</summary>
-      <description>One entry per cat. 0, or a missing entry, matches the dock's own icon size. Otherwise 16 to 128.</description>
+      <description>Replaced by "cats", and only read to make them after an update. One entry per cat. 0, or a missing entry, matches the dock's own icon size. Otherwise 16 to 128.</description>
     </key>
 
     <key name="cat-coats" type="as">
       <default>[]</default>
       <summary>Custom coat of each cat</summary>
-      <description>One entry per cat, worn while that cat's palette is "custom": a pattern (plain, stripes, points or patches), then the fur, markings and eye colours, as in "stripes #e8913c #c26a1e #3f7a44".</description>
+      <description>Replaced by "cats", and only read to make them after an update. One entry per cat, worn while that cat's palette is "custom": a pattern (plain, stripes, points or patches), then the fur, markings and eye colours, as in "stripes #e8913c #c26a1e #3f7a44".</description>
     </key>
 
     <key name="cat-accessories" type="as">
       <default>[]</default>
       <summary>Accessory of each cat</summary>
-      <description>One entry per cat: collar, bell or bow, then its colour, as in "bell #c0392b". Empty or missing means none.</description>
+      <description>Replaced by "cats", and only read to make them after an update. One entry per cat: collar, bell or bow, then its colour, as in "bell #c0392b". Empty or missing means none.</description>
     </key>
 
     <key name="cat-tails" type="as">
       <default>[]</default>
       <summary>Tail of each cat</summary>
-      <description>One entry per cat: bobtail, long, fluffy or curled. Empty or missing means a regular tail.</description>
+      <description>Replaced by "cats", and only read to make them after an update. One entry per cat: bobtail, long, fluffy or curled. Empty or missing means a regular tail.</description>
     </key>
 
     <key name="season" type="s">

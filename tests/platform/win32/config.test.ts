@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { CAT_NAMES, type CatRecord } from "../../../src/core/cats.ts";
 import { defaultSettings } from "../../../src/core/config.ts";
 import {
 	ConfigStore,
@@ -24,10 +25,37 @@ describe("ConfigStore", () => {
 		assert.deepEqual(store.settings, defaultSettings());
 	});
 
-	it("does not create a file until something changes", () => {
-		// A first run that writes nothing leaves nothing behind to explain.
+	it("saves the converted cats at once, with the rest of the settings", () => {
+		writeFileSync(
+			join(dir, "settings.json"),
+			JSON.stringify({
+				"cat-count": 2,
+				"cat-names": ["Bean"],
+				"max-speed": 99,
+			}),
+		);
 		new ConfigStore(dir);
-		assert.throws(() => readFileSync(join(dir, "settings.json")));
+		const raw = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+		assert.deepEqual(
+			raw.cats.map((c: CatRecord) => c.name),
+			["Bean", CAT_NAMES[0]],
+		);
+		assert.equal(raw["max-speed"], 99);
+	});
+
+	it("saves the first cats of a new install", () => {
+		// So they stay who they are, whatever a later version would call them.
+		new ConfigStore(dir);
+		const raw = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+		assert.equal(raw.cats.length, 3);
+	});
+
+	it("leaves a file it cannot read alone until something changes", () => {
+		for (const text of ["{ not json", '"just a string"']) {
+			writeFileSync(join(dir, "settings.json"), text);
+			new ConfigStore(dir);
+			assert.equal(readFileSync(join(dir, "settings.json"), "utf8"), text);
+		}
 	});
 
 	it("persists an update and reads it back in a new store", () => {
@@ -134,6 +162,16 @@ describe("ConfigStore", () => {
 });
 
 describe("changedKeys", () => {
+	it("sees a change inside a cat, and nothing in an equal copy", () => {
+		const a = defaultSettings();
+		const b = structuredClone(a);
+		assert.deepEqual(changedKeys(a, b), []);
+		const [cat] = b.cats;
+		assert.ok(cat);
+		cat.tail = "long";
+		assert.deepEqual(changedKeys(a, b), ["cats"]);
+	});
+
 	it("compares palette lists by contents, not identity", () => {
 		const a = { ...defaultSettings(), catPalettes: ["siamese", "black"] };
 		const b = { ...defaultSettings(), catPalettes: ["siamese", "black"] };

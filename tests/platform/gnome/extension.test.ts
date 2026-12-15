@@ -33,6 +33,7 @@ const METADATA = JSON.parse(
 ) as ConstructorParameters<typeof TaskbarCatsExtension>[0];
 
 const DEFAULTS: Record<string, unknown> = {
+	cats: [],
 	"cat-count": 3,
 	"max-speed": 160,
 	"mouse-attraction": 60,
@@ -233,6 +234,13 @@ describe("TaskbarCatsExtension", () => {
 			assert.equal(catActors().length, 5);
 			settings.__change("cat-count", 1);
 			assert.equal(catActors().length, 1);
+		});
+
+		it("makes the cats again if they are reset while it runs", () => {
+			const { settings } = enableExtension({ "cat-count": 2 });
+			settings.__change("cats", []);
+			assert.equal((settings.values.cats as string[]).length, 2);
+			assert.equal(catActors().length, 2);
 		});
 
 		it("applies a pinned cat size", () => {
