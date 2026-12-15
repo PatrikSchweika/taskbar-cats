@@ -66,10 +66,6 @@ export class SpriteSet implements SpriteSource {
 		);
 	}
 
-	get palettes(): readonly string[] {
-		return this._table.palettes;
-	}
-
 	get animations(): Record<string, number> {
 		return this._table.animations;
 	}

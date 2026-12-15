@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	CAT_NAMES,
+	type CatRecord,
 	convertLegacyCats,
 	decodeCats,
 	encodeCats,
@@ -13,7 +14,7 @@ import {
 import { FURS } from "../../src/core/coat.ts";
 
 const COAT = "stripes #112233 #445566 #778899";
-const whole = {
+const whole: CatRecord = {
 	id: "x1",
 	name: "Miso",
 	fur: "calico",

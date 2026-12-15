@@ -49,7 +49,6 @@ export type FrameHandle = unknown;
  * passes them back to a {@link CatView}, so it does not care which.
  */
 export interface SpriteSource {
-	readonly palettes: readonly string[];
 	/**
 	 * The looks the cats have on from now on. New ones are composed in the
 	 * background, and looks no longer named are dropped.
@@ -124,5 +123,7 @@ export interface CatView {
 	 * @param facing 1 for right, -1 for left (a horizontal flip).
 	 */
 	place(x: number, y: number, facing: number): void;
+	/** Draw it over every other sprite. */
+	raise(): void;
 	destroy(): void;
 }

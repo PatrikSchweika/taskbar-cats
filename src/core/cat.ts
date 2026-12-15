@@ -135,6 +135,10 @@ interface CatOptions {
 	sprites: SpriteSource;
 	/** The key of the look this cat wears, as `core/looks.ts` makes them. */
 	look: string;
+	/** The id of its record, which is who this cat is. */
+	id: string;
+	/** What its name tag says. */
+	name: string;
 	size: number;
 	x: number;
 	index?: number;
@@ -149,6 +153,10 @@ interface CatOptions {
  */
 export class Cat {
 	readonly view: CatView;
+	/** Its record's id: who this cat is, however the list around it changes. */
+	readonly id: string;
+	/** What its name tag says. */
+	name: string;
 	index: number;
 	/** Logical size handed to the view. */
 	iconSize: number;
@@ -200,8 +208,19 @@ export class Cat {
 	/** Which side the chaser was on when the dash began. */
 	private _dashSide = 1;
 
-	constructor({ view, sprites, look, size, x, index = 0 }: CatOptions) {
+	constructor({
+		view,
+		sprites,
+		look,
+		id,
+		name,
+		size,
+		x,
+		index = 0,
+	}: CatOptions) {
 		this.view = view;
+		this.id = id;
+		this.name = name;
 		this._sprites = sprites;
 		this.look = look;
 		this.iconSize = size;

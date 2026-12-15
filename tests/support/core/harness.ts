@@ -1,4 +1,5 @@
 import type { Cat, CatConfig, CatContext } from "../../../src/core/cat.ts";
+import type { CatRecord } from "../../../src/core/cats.ts";
 import type { Bounds, ColonyHost, World } from "../../../src/core/colony.ts";
 import { defaultSettings, type Settings } from "../../../src/core/config.ts";
 import type { Look } from "../../../src/core/looks.ts";
@@ -15,9 +16,8 @@ import type {
 } from "../../../src/core/types.ts";
 
 /** A SpriteSource whose frames identify themselves, so tests can read them. */
-export function fakeSprites(palettes = ["tabby-orange"]): SpriteSource {
+export function fakeSprites(): SpriteSource {
 	return {
-		palettes,
 		wear: () => {},
 		frames: (look: string, animation: string) =>
 			[0, 1, 2, 3].map((frame) => ({ look, animation, frame })),
@@ -29,6 +29,8 @@ export function fakeSprites(palettes = ["tabby-orange"]): SpriteSource {
 			})),
 	};
 }
+
+let raises = 0;
 
 /**
  * A CatView that just records what the simulation pushed at it.
@@ -44,6 +46,8 @@ export class FakeCatView implements CatView {
 	logicalSize = 0;
 	frame: FrameHandle = null;
 	destroyed = false;
+	/** When this was last put on top, among all views; 0 for never. */
+	raisedAt = 0;
 
 	/**
 	 * Simulated HiDPI scale: what the platform actually allocates for a given
@@ -70,6 +74,10 @@ export class FakeCatView implements CatView {
 		this.x = x;
 		this.y = y;
 		this.facing = facing;
+	}
+
+	raise(): void {
+		this.raisedAt = ++raises;
 	}
 
 	destroy(): void {
@@ -230,7 +238,7 @@ export function withRandom<T>(values: number[], fn: () => T): T {
  * drew without reaching through the cats. Cat views and prop views are kept
  * apart, the way the platforms keep them in separate layers.
  */
-export function fakeHost(palettes = ["tabby-orange"]): ColonyHost & {
+export function fakeHost(): ColonyHost & {
 	views: FakeCatView[];
 	propViews: FakeCatView[];
 	toyViews: FakeCatView[];
@@ -256,7 +264,7 @@ export function fakeHost(palettes = ["tabby-orange"]): ColonyHost & {
 		propViews,
 		toyViews,
 		sprites: {
-			...fakeSprites(palettes),
+			...fakeSprites(),
 			wear: (looks: readonly Look[]): void => {
 				host.worn = looks.map((look) => look.key);
 			},
@@ -288,6 +296,26 @@ export function fakeHost(palettes = ["tabby-orange"]): ColonyHost & {
 		},
 	};
 	return host;
+}
+
+/**
+ * That many cats, "Cat 1" and up, all in the same plain fur.
+ * @param over what is different about each, by position.
+ */
+export function makeCats(
+	count: number,
+	over: readonly Partial<CatRecord>[] = [],
+): CatRecord[] {
+	return Array.from({ length: count }, (_, i) => ({
+		id: `cat-${i + 1}`,
+		name: `Cat ${i + 1}`,
+		fur: "tabby-orange",
+		coat: "",
+		tail: "",
+		accessory: "",
+		size: "normal" as const,
+		...over[i],
+	}));
 }
 
 export function makeSettings(over: Partial<Settings> = {}): Settings {

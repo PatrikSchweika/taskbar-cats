@@ -321,7 +321,6 @@ class CatsApp {
 			CHANNELS.describe,
 			(): SettingsDescription => ({
 				settings: this._config.settings,
-				palettes: this._manifest.palettes,
 				configPath: this._config.path,
 				shellError: this._shellError,
 				hotkeyError: this._hotkeyError,

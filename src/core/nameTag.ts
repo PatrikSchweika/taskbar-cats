@@ -7,7 +7,6 @@
  */
 
 import type { Cat } from "./cat.js";
-import { resolveCatName } from "./colony.js";
 import type { Settings } from "./config.js";
 import type { LabelView } from "./types.js";
 
@@ -49,7 +48,7 @@ export class NameTag {
 		hovered: Cat | null,
 		cats: readonly Cat[],
 		floorY: number,
-		settings: Pick<Settings, "nameTags" | "catNames">,
+		settings: Pick<Settings, "nameTags">,
 	): void {
 		if (!settings.nameTags || (this._shown && !cats.includes(this._shown))) {
 			this._hide();
@@ -82,7 +81,7 @@ export class NameTag {
 
 		const cat = this._shown;
 		if (!cat) return;
-		this._view.setText(tagText(resolveCatName(settings, cat.index)));
+		this._view.setText(tagText(cat.name));
 		this._view.place(cat.x, floorY - cat.size - NAME_TAG_GAP);
 		this._view.setVisible(true);
 	}

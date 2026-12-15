@@ -4,7 +4,7 @@
  * Keyed by what is stored, so "" is a regular tail and no accessory.
  */
 import type { CatRecord } from "./cats.js";
-import { CUSTOM_PALETTE, type Pattern, type TailName } from "./coat.js";
+import { CUSTOM_PALETTE, type Pattern } from "./coat.js";
 import { type AccessoryName, parseAccessory } from "./looks.js";
 
 export const FUR_LABELS: Readonly<Record<string, string>> = {
@@ -24,7 +24,7 @@ export const PATTERN_LABELS: Readonly<Record<Pattern, string>> = {
 	patches: "Patches (calico)",
 };
 
-export const TAIL_LABELS: Readonly<Record<TailName | "", string>> = {
+export const TAIL_LABELS: Readonly<Record<string, string>> = {
 	"": "Regular",
 	bobtail: "Bobtail",
 	long: "Long",
@@ -32,7 +32,7 @@ export const TAIL_LABELS: Readonly<Record<TailName | "", string>> = {
 	curled: "Curled",
 };
 
-export const ACCESSORY_LABELS: Readonly<Record<AccessoryName | "", string>> = {
+export const ACCESSORY_LABELS: Readonly<Record<string, string>> = {
 	"": "None",
 	collar: "Collar",
 	bell: "Collar with bell",

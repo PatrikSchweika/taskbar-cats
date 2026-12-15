@@ -16,7 +16,7 @@ const floorY = 900;
 
 function setup(over: Partial<Settings> = {}) {
 	const colony = new Colony(fakeHost());
-	const settings = makeSettings({ count: 0, beds: 1, ...over });
+	const settings = makeSettings({ cats: [], beds: 1, ...over });
 	colony.sync(settings, [], makeBounds());
 	return { colony, settings, arranger: new Arranger(colony) };
 }
@@ -125,7 +125,7 @@ describe("Arranger", () => {
 		const bed = colony.props[0];
 		arranger.press(0, bed.x, floorY - 10, floorY);
 		arranger.move(bed.x + 50, roam);
-		colony.sync(makeSettings({ count: 0, beds: 3 }), [], makeBounds());
+		colony.sync(makeSettings({ cats: [], beds: 3 }), [], makeBounds());
 		assert.equal(arranger.release(0.5, settings, roam), null);
 		assert.equal(arranger.pressed, null);
 	});

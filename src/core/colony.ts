@@ -11,6 +11,7 @@
 
 import { POSITION_LISTS } from "./arrange.js";
 import { Cat, type CatConfig, State } from "./cat.js";
+import { sizeInPixels } from "./cats.js";
 import type { Settings } from "./config.js";
 import { AUTO_POSITION } from "./config.js";
 import { type Look, resolveCatLook } from "./looks.js";
@@ -44,23 +45,6 @@ export const DROWSY_INTERVAL_MS = 250; // when every cat is asleep or the dock i
 const POINTER_EPS = 2; // px of jitter that does not count as movement
 const SEASON_CHECK = 60; // seconds between looks at the calendar
 const DEFAULT_SIZE = 40; // used only until the dock can be measured
-
-/** The name cat `index` goes by: its own, trimmed, or "Cat N". */
-export function resolveCatName(
-	settings: Pick<Settings, "catNames">,
-	index: number,
-): string {
-	return settings.catNames[index]?.trim() || `Cat ${index + 1}`;
-}
-
-/** The size cat `index` is drawn at: its own, or the dock's icon size. */
-export function resolveCatSize(
-	settings: Pick<Settings, "catSizes">,
-	index: number,
-	autoSize: number,
-): number {
-	return settings.catSizes[index] || autoSize;
-}
 
 /** How far the cats may walk, and where the floor is. */
 export interface Bounds {
@@ -297,17 +281,16 @@ export class Colony {
 			settings.season,
 			this._host.now?.() ?? new Date(),
 		);
-		const { sprites } = this._host;
-		const looks = Array.from({ length: settings.count }, (_, i) =>
-			resolveCatLook(settings, i, sprites.palettes, this._season),
+		const looks = settings.cats.map((cat) =>
+			resolveCatLook(cat, settings, this._season),
 		);
-		sprites.wear(looks);
+		this._host.sprites.wear(looks);
 		return looks;
 	}
 
 	/**
-	 * Add or remove cats to match the settings, and reapply look and size to
-	 * the ones that stay. The same for the furniture, and the mouse timer.
+	 * Add or remove cats to match their records, by id, and reapply name, look
+	 * and size to the ones that stay, which otherwise carry on undisturbed. The same for the furniture, and the mouse timer.
 	 *
 	 * @param onRemove called for each cat about to be destroyed, so a platform
 	 * can undo anything it did on that cat's behalf (GNOME releases the dock
@@ -322,37 +305,57 @@ export class Colony {
 		const size = this.sizeFor(icons);
 		const looks = this._looks(settings);
 
-		while (this.cats.length > settings.count) {
-			const cat = this.cats.pop();
-			if (!cat) break;
+		const wanted = new Set(settings.cats.map((cat) => cat.id));
+		const here = new Map<string, Cat>();
+		for (const cat of this.cats.splice(0)) {
+			if (wanted.has(cat.id)) {
+				here.set(cat.id, cat);
+				continue;
+			}
 			onRemove?.(cat);
 			cat.destroy();
 		}
 
-		while (this.cats.length < settings.count) {
-			const i = this.cats.length;
-			// Spread new cats evenly rather than stacking them at one edge.
-			const x = bounds
-				? bounds.roam.min +
-					((bounds.roam.max - bounds.roam.min) * (i + 1)) / (settings.count + 1)
-				: 100 + i * 60;
-			this.cats.push(
-				new Cat({
+		// Whoever comes later in the list is drawn on top, as the hover check
+		// expects. New views start out on top, so only a cat that joins or moves
+		// ahead of one already here calls for restacking.
+		let restack = false;
+		let last = -1;
+		let joined = false;
+		settings.cats.forEach((record, i) => {
+			const look = looks[i]?.key ?? "";
+			const pixels = sizeInPixels(record.size, size);
+			let cat = here.get(record.id);
+			if (cat) {
+				restack ||= joined || cat.index < last;
+				last = cat.index;
+				cat.look = look;
+				cat.name = record.name;
+				cat.setSize(pixels);
+			} else {
+				joined = true;
+				// Spread new cats evenly rather than stacking them at one edge.
+				const x = bounds
+					? bounds.roam.min +
+						((bounds.roam.max - bounds.roam.min) * (i + 1)) /
+							(settings.cats.length + 1)
+					: 100 + i * 60;
+				cat = new Cat({
 					view: this._host.createView(),
 					sprites: this._host.sprites,
-					look: looks[i]?.key ?? "",
-					size: resolveCatSize(settings, i, size),
+					look,
+					id: record.id,
+					name: record.name,
+					size: pixels,
 					x,
 					index: i,
-				}),
-			);
-		}
-
-		// Looks and sizes can change without the count changing.
+				});
+			}
+			this.cats.push(cat);
+		});
 		this.cats.forEach((cat, i) => {
-			cat.look = looks[i]?.key ?? cat.look;
 			cat.index = i;
-			cat.setSize(resolveCatSize(settings, i, size));
+			if (restack) cat.view.raise();
 		});
 		this._size = size;
 
@@ -494,7 +497,7 @@ export class Colony {
 		if (size !== this._size) {
 			this._size = size;
 			this.cats.forEach((cat, i) => {
-				cat.setSize(resolveCatSize(settings, i, size));
+				cat.setSize(sizeInPixels(settings.cats[i]?.size ?? "normal", size));
 			});
 			for (const prop of this.props) prop.setSize(size);
 			this.mouse?.setSize(size);

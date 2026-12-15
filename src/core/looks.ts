@@ -10,6 +10,7 @@
  *
  * No file I/O here: `core/wardrobe.ts` drives this over each platform's own.
  */
+import type { CatRecord } from "./cats.js";
 import {
 	accessoryPalette,
 	type Coat,
@@ -17,6 +18,7 @@ import {
 	coatOfPalette,
 	coatPalette,
 	FALLBACK_PALETTE,
+	FURS,
 	fixedPalette,
 	formatCoat,
 	isColour,
@@ -86,45 +88,19 @@ export interface Look {
 }
 
 /**
- * The fixed palette cat `index` wears: its own, if that is one the install
- * offers, otherwise its turn through all of them.
- */
-export function resolveCatPalette(
-	settings: Pick<Settings, "catPalettes">,
-	index: number,
-	available: readonly string[],
-): string {
-	const own = settings.catPalettes[index];
-	if (own && available.includes(own)) return own;
-	return available[index % available.length] ?? FALLBACK_PALETTE;
-}
-
-/** The custom coat cat `index` wears, or null when it wears a palette. */
-function customCoat(
-	settings: Pick<Settings, "catPalettes" | "catCoats">,
-	index: number,
-): Coat | null {
-	if (settings.catPalettes[index] !== CUSTOM_PALETTE) return null;
-	return parseCoat(settings.catCoats[index] ?? "");
-}
-
-/**
- * Everything cat `index` has on. Shared with the settings UIs, so a preview
- * shows exactly what the cat will get.
+ * Everything a cat has on. Shared with the settings UIs, so a preview shows
+ * exactly what the cat will get.
  *
  * @param season the one it is right now, if any.
  */
 export function resolveCatLook(
-	settings: Pick<
-		Settings,
-		"catPalettes" | "catCoats" | "catTails" | "catAccessories" | HatSetting
-	>,
-	index: number,
-	available: readonly string[],
+	cat: Pick<CatRecord, "fur" | "coat" | "tail" | "accessory">,
+	hats: Pick<Settings, HatSetting>,
 	season: Season | null,
 ): Look {
-	const custom = customCoat(settings, index);
-	const palette = resolveCatPalette(settings, index, available);
+	const custom = cat.fur === CUSTOM_PALETTE ? parseCoat(cat.coat) : null;
+	// A key names a directory, so only a fur there is may become one.
+	const fur = FURS.find((name) => name === cat.fur) ?? FALLBACK_PALETTE;
 	const look: Look = custom
 		? {
 				key: fileSafe(formatCoat(custom)),
@@ -132,11 +108,11 @@ export function resolveCatLook(
 				tail: null,
 				layers: [],
 			}
-		: { key: palette, coat: fixedPalette(palette), tail: null, layers: [] };
+		: { key: fur, coat: fixedPalette(fur), tail: null, layers: [] };
 
-	look.tail = parseTail(settings.catTails[index] ?? "");
+	look.tail = parseTail(cat.tail);
 	if (look.tail) look.key += `+${look.tail}`;
-	const accessory = parseAccessory(settings.catAccessories[index] ?? "");
+	const accessory = parseAccessory(cat.accessory);
 	if (accessory) {
 		look.key += `+${fileSafe(formatAccessory(accessory))}`;
 		look.layers.push({
@@ -145,7 +121,7 @@ export function resolveCatLook(
 		});
 	}
 	const hat = season && SEASON_HATS[season];
-	if (hat && settings[hat.setting]) {
+	if (hat && hats[hat.setting]) {
 		look.key += `+${hat.name}`;
 		look.layers.push({ name: hat.name, colours: null });
 	}
@@ -153,18 +129,11 @@ export function resolveCatLook(
 }
 
 /**
- * The coat to show when cat `index` is switched to a custom one: the coat it
- * had before, or else the palette it is wearing.
+ * The coat to show when a cat is switched to a custom one: the coat it had
+ * before, or else the fur it is wearing.
  */
-export function startingCoat(
-	settings: Pick<Settings, "catPalettes" | "catCoats">,
-	index: number,
-	available: readonly string[],
-): Coat {
-	return (
-		parseCoat(settings.catCoats[index] ?? "") ??
-		coatOfPalette(resolveCatPalette(settings, index, available))
-	);
+export function startingCoat(cat: Pick<CatRecord, "fur" | "coat">): Coat {
+	return parseCoat(cat.coat) ?? coatOfPalette(cat.fur);
 }
 
 /** "stripes #e8913c …" as "stripes-e8913c-…". */

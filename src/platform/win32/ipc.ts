@@ -86,8 +86,6 @@ export type { SpriteManifest };
 /** The one-shot payload the settings window builds its form from. */
 export interface SettingsDescription {
 	settings: Settings;
-	/** The fixed palettes on offer. */
-	palettes: string[];
 	/** Where the settings file lives, shown in the window. */
 	configPath: string;
 	/**

@@ -38,11 +38,11 @@ function loadOrFail(): SpriteSet {
 	return set;
 }
 
-/** A loaded set with a cat in `palette`, its frames made. */
-async function wearing(palette: string): Promise<SpriteSet> {
+/** A loaded set with a cat in that fur, its frames made. */
+async function wearing(fur: string): Promise<SpriteSet> {
 	const set = loadOrFail();
-	const settings = makeSettings({ catPalettes: [palette] });
-	set.wear([resolveCatLook(settings, 0, set.palettes, null)]);
+	const cat = { fur, coat: "", tail: "", accessory: "" };
+	set.wear([resolveCatLook(cat, makeSettings(), null)]);
 	await __finishIO();
 	return set;
 }
@@ -52,8 +52,6 @@ describe("SpriteSet", () => {
 
 	it("loads the generated manifest", () => {
 		const set = loadOrFail();
-		assert.ok(set.palettes.length >= 1);
-		assert.ok(set.palettes.includes("tabby-orange"));
 		for (const animation of [
 			"idle",
 			"walk",

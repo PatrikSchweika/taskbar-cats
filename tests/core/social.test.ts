@@ -26,6 +26,8 @@ function makeCat(x: number, index = 0): Cat {
 		view: new FakeCatView(),
 		sprites: fakeSprites(),
 		look: "tabby-orange",
+		id: "cat-1",
+		name: "Cat 1",
 		size: 48,
 		x,
 		index,

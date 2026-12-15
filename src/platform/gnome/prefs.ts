@@ -5,59 +5,22 @@ import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
 
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
-import { CAT_SIZE_MAX, CAT_SIZE_MIN } from "../../core/cats.js";
-import {
-	CUSTOM_PALETTE,
-	DEFAULT_ACCESSORY_COLOUR,
-	formatCoat,
-	parseCoat,
-	parseTail,
-	TAILS,
-	type TailName,
-} from "../../core/coat.js";
 import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
 	BOOL_SETTINGS,
-	CAT_SIZES_KEY,
 	CHOICE_SETTINGS,
 	HOTKEY_KEY,
-	normalizeCatSizes,
 	normalizeChoice,
 	normalizePositions,
-	normalizeStringList,
 	type SeasonChoice,
-	STRING_LIST_SETTINGS,
 } from "../../core/config.js";
 import {
 	formatAccelerator,
 	hasModifier,
 	parseAccelerator,
 } from "../../core/hotkey.js";
-import {
-	ACCESSORIES,
-	type AccessoryName,
-	formatAccessory,
-	parseAccessory,
-	resolveCatLook,
-	startingCoat,
-} from "../../core/looks.js";
 import { currentSeason, SEASON_NAMES, SEASONS } from "../../core/season.js";
-import { CoatRows, ColourButton } from "./coatRows.js";
-import { loadManifest, SpritePreview } from "./preview.js";
-
-const ACCESSORY_LABELS: Record<AccessoryName, string> = {
-	collar: "Collar",
-	bell: "Collar with bell",
-	bow: "Bow tie",
-};
-
-const TAIL_LABELS: Record<TailName, string> = {
-	bobtail: "Bobtail",
-	long: "Long",
-	fluffy: "Fluffy",
-	curled: "Curled",
-};
 
 const seasonLabel = (choice: SeasonChoice): string => {
 	if (choice === "auto") return "Automatic";
@@ -126,26 +89,12 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 	override fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
 		const settings = this.getSettings();
 
-		const manifest = loadManifest(this.path);
-		const palettes = manifest?.palettes ?? [];
-		const spriteRoot = GLib.build_filenamev([this.path, "assets", "cats"]);
-		const preview = (): SpritePreview | null =>
-			manifest ? new SpritePreview(spriteRoot, manifest, 48) : null;
-
 		const page = new Adw.PreferencesPage({
 			title: "Cats",
 			icon_name: "preferences-desktop-symbolic",
 		});
 		window.add(page);
 
-		// -- Colony ---------------------------------------------------------
-		const colony = new Adw.PreferencesGroup({
-			title: "Colony",
-			description: "How many cats live on your dock.",
-		});
-		page.add(colony);
-		colony.add(spinRow(settings, "cat-count", "Cats", null, 1, 8));
-		page.add(this._catsGroup(settings, palettes, preview));
 		page.add(this._seasonsGroup(settings));
 
 		// -- Behaviour ------------------------------------------------------
@@ -464,272 +413,6 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		rebuild();
 		settings.connect(`changed::${countKey}`, rebuild);
 		return expander;
-	}
-
-	/**
-	 * One expander per cat, following the cat count: a name, a palette or a coat
-	 * of its own, a tail, an accessory, a size with an Auto switch, and a preview
-	 * of what the cat will wear. Entries beyond the current count are kept in the
-	 * arrays so a cat that comes back gets its old settings.
-	 */
-	private _catsGroup(
-		settings: Gio.Settings,
-		palettes: string[],
-		preview: () => SpritePreview | null,
-	): Adw.PreferencesGroup {
-		const group = new Adw.PreferencesGroup({
-			title: "Each cat",
-			description:
-				"Auto matches the dock’s icon size and takes turns through the fur palettes.",
-		});
-
-		const names = (): string[] =>
-			normalizeStringList(settings.get_strv(STRING_LIST_SETTINGS.catNames.key));
-		const catPalettes = (): string[] =>
-			normalizeStringList(
-				settings.get_strv(STRING_LIST_SETTINGS.catPalettes.key),
-			);
-		const catCoats = (): string[] =>
-			normalizeStringList(settings.get_strv(STRING_LIST_SETTINGS.catCoats.key));
-		const catAccessories = (): string[] =>
-			normalizeStringList(
-				settings.get_strv(STRING_LIST_SETTINGS.catAccessories.key),
-			);
-		const catTails = (): string[] =>
-			normalizeStringList(settings.get_strv(STRING_LIST_SETTINGS.catTails.key));
-		const sizes = (): number[] =>
-			normalizeCatSizes(settings.get_value(CAT_SIZES_KEY).deepUnpack());
-		/** "Custom" comes after Auto and every palette. */
-		const customIndex = palettes.length + 1;
-
-		interface CatRow {
-			row: Adw.ExpanderRow;
-			name: Adw.EntryRow;
-			palette: Adw.ComboRow;
-			coat: CoatRows;
-			tail: Adw.ComboRow;
-			accessory: Adw.ComboRow;
-			accessoryColour: ColourButton;
-			size: Gtk.SpinButton;
-			auto: Gtk.Switch;
-			picture: SpritePreview | null;
-		}
-		const rows: CatRow[] = [];
-		let rebuilding = false;
-
-		const commit = (): void => {
-			if (rebuilding) return;
-			const n = names();
-			const p = catPalettes();
-			const c = catCoats();
-			const a = catAccessories();
-			const t = catTails();
-			const s = sizes();
-			rows.forEach((r, i) => {
-				n[i] = r.name.text ?? "";
-				const custom = r.palette.selected === customIndex;
-				p[i] = custom
-					? CUSTOM_PALETTE
-					: (palettes[r.palette.selected - 1] ?? "");
-				// A coat that is not being worn is kept for when it is again.
-				c[i] = custom ? formatCoat(r.coat.coat) : (c[i] ?? "");
-				const accessory = ACCESSORIES[r.accessory.selected - 1];
-				a[i] = accessory
-					? formatAccessory({
-							name: accessory,
-							colour: r.accessoryColour.colour,
-						})
-					: "";
-				t[i] = TAILS[r.tail.selected - 1] ?? "";
-				s[i] = r.auto.active ? 0 : Math.round(r.size.value);
-			});
-			for (let k = 0; k < rows.length; k++) {
-				if (n[k] === undefined) n[k] = "";
-				if (p[k] === undefined) p[k] = "";
-				if (s[k] === undefined) s[k] = 0;
-			}
-			settings.set_strv(STRING_LIST_SETTINGS.catNames.key, n);
-			// Before the palettes, so a cat turned custom finds its coat there.
-			settings.set_strv(STRING_LIST_SETTINGS.catCoats.key, c);
-			settings.set_strv(STRING_LIST_SETTINGS.catAccessories.key, a);
-			settings.set_strv(STRING_LIST_SETTINGS.catTails.key, t);
-			settings.set_strv(STRING_LIST_SETTINGS.catPalettes.key, p);
-			settings.set_value(CAT_SIZES_KEY, new GLib.Variant("ai", s));
-		};
-
-		const refreshPreviews = (): void => {
-			const view = {
-				catPalettes: catPalettes(),
-				catCoats: catCoats(),
-				catAccessories: catAccessories(),
-				catTails: catTails(),
-				christmasHats: settings.get_boolean(BOOL_SETTINGS.christmasHats.key),
-				newYearHats: settings.get_boolean(BOOL_SETTINGS.newYearHats.key),
-			};
-			const now = currentSeason(season(settings), new Date());
-			rows.forEach((r, i) => {
-				r.picture?.setLook(resolveCatLook(view, i, palettes, now));
-			});
-		};
-
-		const rebuild = (): void => {
-			rebuilding = true;
-			for (const { row } of rows) group.remove(row);
-			rows.length = 0;
-			const n = names();
-			const p = catPalettes();
-			const coats = catCoats();
-			const accessories = catAccessories();
-			const tails = catTails();
-			const s = sizes();
-			const count = settings.get_int("cat-count");
-			for (let i = 0; i < count; i++) {
-				const row = new Adw.ExpanderRow({ title: n[i] || `Cat ${i + 1}` });
-
-				const name = new Adw.EntryRow({ title: "Name", text: n[i] ?? "" });
-				name.connect("changed", () => {
-					row.title = (name.text ?? "").trim() || `Cat ${i + 1}`;
-					commit();
-				});
-				row.add_row(name);
-
-				const palette = new Adw.ComboRow({
-					title: "Fur palette",
-					model: Gtk.StringList.new(["Auto", ...palettes, "Custom"]),
-					selected:
-						p[i] === CUSTOM_PALETTE && parseCoat(coats[i] ?? "")
-							? customIndex
-							: Math.max(0, palettes.indexOf(p[i] ?? "") + 1),
-				});
-				const redress = (): void => {
-					commit();
-					refreshPreviews();
-				};
-				const coatNow = () =>
-					startingCoat(
-						{ catPalettes: catPalettes(), catCoats: catCoats() },
-						i,
-						palettes,
-					);
-				const coat = new CoatRows(coatNow(), redress);
-				coat.setVisible(palette.selected === customIndex);
-				palette.connect("notify::selected", () => {
-					const custom = palette.selected === customIndex;
-					// Read before committing, while the old palette is still stored.
-					if (custom) coat.coat = coatNow();
-					coat.setVisible(custom);
-					redress();
-				});
-				row.add_row(palette);
-				for (const coatRow of coat.rows) row.add_row(coatRow);
-
-				const ownTail = parseTail(tails[i] ?? "");
-				const tail = new Adw.ComboRow({
-					title: "Tail",
-					model: Gtk.StringList.new([
-						"Regular",
-						...TAILS.map((name) => TAIL_LABELS[name]),
-					]),
-					selected: ownTail ? TAILS.indexOf(ownTail) + 1 : 0,
-				});
-				tail.connect("notify::selected", redress);
-				row.add_row(tail);
-
-				const worn = parseAccessory(accessories[i] ?? "");
-				const accessory = new Adw.ComboRow({
-					title: "Accessory",
-					model: Gtk.StringList.new([
-						"None",
-						...ACCESSORIES.map((name) => ACCESSORY_LABELS[name]),
-					]),
-					selected: worn ? ACCESSORIES.indexOf(worn.name) + 1 : 0,
-				});
-				const accessoryColour = new ColourButton(
-					"Accessory colour",
-					worn?.colour ?? DEFAULT_ACCESSORY_COLOUR,
-					redress,
-				);
-				const accessoryRow = new Adw.ActionRow({
-					title: "Accessory colour",
-					activatable_widget: accessoryColour.widget,
-					visible: worn !== null,
-				});
-				accessoryRow.add_suffix(accessoryColour.widget);
-				accessory.connect("notify::selected", () => {
-					accessoryRow.visible = accessory.selected > 0;
-					redress();
-				});
-				row.add_row(accessory);
-				row.add_row(accessoryRow);
-
-				const own = s[i] ?? 0;
-				const size = new Gtk.SpinButton({
-					adjustment: new Gtk.Adjustment({
-						lower: CAT_SIZE_MIN,
-						upper: CAT_SIZE_MAX,
-						step_increment: 1,
-						page_increment: 8,
-						value: own || 48,
-					}),
-					numeric: true,
-					valign: Gtk.Align.CENTER,
-					sensitive: own !== 0,
-				});
-				const auto = new Gtk.Switch({
-					active: own === 0,
-					valign: Gtk.Align.CENTER,
-				});
-				const autoBox = new Gtk.Box({
-					spacing: 8,
-					valign: Gtk.Align.CENTER,
-					margin_start: 12,
-				});
-				autoBox.append(new Gtk.Label({ label: "Auto" }));
-				autoBox.append(auto);
-				const sizeRow = new Adw.ActionRow({
-					title: "Size",
-					subtitle: "In pixels.",
-					activatable_widget: size,
-				});
-				sizeRow.add_suffix(size);
-				sizeRow.add_suffix(autoBox);
-				size.connect("value-changed", commit);
-				auto.connect("notify::active", () => {
-					size.sensitive = !auto.active;
-					commit();
-				});
-				row.add_row(sizeRow);
-
-				const picture = preview();
-				if (picture) row.add_prefix(picture.widget);
-
-				rows.push({
-					row,
-					name,
-					palette,
-					coat,
-					tail,
-					accessory,
-					accessoryColour,
-					size,
-					auto,
-					picture,
-				});
-				group.add(row);
-			}
-			rebuilding = false;
-			refreshPreviews();
-		};
-
-		rebuild();
-		settings.connect("changed::cat-count", rebuild);
-		for (const { key } of [
-			CHOICE_SETTINGS.season,
-			BOOL_SETTINGS.christmasHats,
-			BOOL_SETTINGS.newYearHats,
-		])
-			settings.connect(`changed::${key}`, refreshPreviews);
-		return group;
 	}
 
 	/**
