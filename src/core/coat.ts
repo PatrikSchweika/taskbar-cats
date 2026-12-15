@@ -89,6 +89,12 @@ export const PALETTES: Record<string, Palette> = {
 	},
 };
 
+/** Every fixed fur by name, in the order the manifest lists them. */
+export const FURS: readonly string[] = Object.keys(PALETTES).sort();
+
+/** The fur of a cat wearing a coat of its own instead of a fixed one. */
+export const CUSTOM_PALETTE = "custom";
+
 /** The fur patterns the generator can draw, in the order the settings show. */
 export const PATTERNS = ["plain", "stripes", "points", "patches"] as const;
 export type Pattern = (typeof PATTERNS)[number];

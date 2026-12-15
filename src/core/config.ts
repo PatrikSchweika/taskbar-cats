@@ -7,6 +7,7 @@
  * from this table.
  */
 import type { CatConfig } from "./cat.js";
+import { CAT_SIZE_MAX, CAT_SIZE_MIN } from "./cats.js";
 import { formatAccelerator, parseAccelerator } from "./hotkey.js";
 
 export interface Settings extends CatConfig {
@@ -84,9 +85,6 @@ export interface Settings extends CatConfig {
 	toggleHotkey: string[];
 }
 
-/** The `cat-palettes` entry of a cat wearing its own custom coat. */
-export const CUSTOM_PALETTE = "custom";
-
 /** The position value that means "lay this one out automatically". */
 export const AUTO_POSITION = -1;
 
@@ -163,8 +161,6 @@ export const STRING_LIST_SETTINGS = {
 } as const satisfies Record<string, { key: string }>;
 
 export const CAT_SIZES_KEY = "cat-sizes";
-export const CAT_SIZE_MIN = 16;
-export const CAT_SIZE_MAX = 128;
 
 export const HOTKEY_KEY = "toggle-hotkey";
 export const DEFAULT_HOTKEY = "<Control><Alt>c";

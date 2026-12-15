@@ -6,8 +6,10 @@
  * same property that makes the GNOME prefs dialog and this one agree on ranges.
  */
 
+import { CAT_SIZE_MAX, CAT_SIZE_MIN } from "../../../core/cats.js";
 import {
 	type Coat,
+	CUSTOM_PALETTE,
 	DEFAULT_ACCESSORY_COLOUR,
 	formatCoat,
 	PATTERNS,
@@ -19,10 +21,7 @@ import {
 import {
 	AUTO_POSITION,
 	BOOL_SETTINGS,
-	CAT_SIZE_MAX,
-	CAT_SIZE_MIN,
 	CHOICE_SETTINGS,
-	CUSTOM_PALETTE,
 	INT_SETTINGS,
 	type SeasonChoice,
 	type Settings,

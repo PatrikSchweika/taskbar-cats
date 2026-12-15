@@ -5,7 +5,9 @@ import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
 
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
+import { CAT_SIZE_MAX, CAT_SIZE_MIN } from "../../core/cats.js";
 import {
+	CUSTOM_PALETTE,
 	DEFAULT_ACCESSORY_COLOUR,
 	formatCoat,
 	parseCoat,
@@ -17,11 +19,8 @@ import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
 	BOOL_SETTINGS,
-	CAT_SIZE_MAX,
-	CAT_SIZE_MIN,
 	CAT_SIZES_KEY,
 	CHOICE_SETTINGS,
-	CUSTOM_PALETTE,
 	HOTKEY_KEY,
 	normalizeCatSizes,
 	normalizeChoice,

@@ -13,6 +13,7 @@
 import {
 	accessoryPalette,
 	type Coat,
+	CUSTOM_PALETTE,
 	coatOfPalette,
 	coatPalette,
 	FALLBACK_PALETTE,
@@ -25,7 +26,7 @@ import {
 	parseTail,
 	type TailName,
 } from "./coat.js";
-import { type BOOL_SETTINGS, CUSTOM_PALETTE, type Settings } from "./config.js";
+import type { BOOL_SETTINGS, Settings } from "./config.js";
 import type { Season } from "./season.js";
 import { accessoryPath, furPath } from "./sprites.js";
 
