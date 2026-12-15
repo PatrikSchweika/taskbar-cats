@@ -350,12 +350,14 @@ describe("season", () => {
 	it("round-trips through storage with the per-cat coats and accessories", () => {
 		const original = normalizeSettings({
 			season: "christmas",
-			snow: false,
+			"christmas-snow": false,
+			"christmas-hats": false,
 			"cat-palettes": ["custom"],
 			"cat-coats": ["stripes #e8913c #c26a1e #3f7a44"],
 			"cat-accessories": ["", "bell #c0392b"],
 		});
-		assert.equal(original.snow, false);
+		assert.equal(original.christmasSnow, false);
+		assert.equal(original.christmasHats, false);
 		assert.deepEqual(original.catAccessories, ["", "bell #c0392b"]);
 		assert.deepEqual(normalizeSettings(toStorage(original)), original);
 	});

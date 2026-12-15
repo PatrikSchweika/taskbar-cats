@@ -13,6 +13,7 @@ import {
 import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
+	BOOL_SETTINGS,
 	CAT_SIZE_MAX,
 	CAT_SIZE_MIN,
 	CAT_SIZES_KEY,
@@ -39,7 +40,12 @@ import {
 	resolveCatLook,
 	startingCoat,
 } from "../../core/looks.js";
-import { isChristmas } from "../../core/season.js";
+import {
+	currentSeason,
+	SEASON_NAMES,
+	SEASONS,
+	seasonInUse,
+} from "../../core/season.js";
 import { CoatRows, ColourButton } from "./coatRows.js";
 import { loadManifest, SpritePreview } from "./preview.js";
 
@@ -49,10 +55,21 @@ const ACCESSORY_LABELS: Record<AccessoryName, string> = {
 	bow: "Bow tie",
 };
 
-const SEASON_LABELS: Record<SeasonChoice, string> = {
-	auto: "Automatic (1 Dec to 6 Jan)",
-	christmas: "Always on",
-	off: "Off",
+const seasonLabel = (choice: SeasonChoice): string => {
+	if (choice === "auto") return "Automatic";
+	return choice === "off" ? "Off" : SEASONS[choice].title;
+};
+
+/** Wording for the settings that belong to a season. */
+const SEASON_SETTING_LABELS: Record<
+	string,
+	{ title: string; subtitle: string }
+> = {
+	christmasHats: { title: "Santa hats", subtitle: "Every cat puts one on." },
+	christmasSnow: {
+		title: "Snow",
+		subtitle: "Flakes fall on the dock. They stop while the cats are asleep.",
+	},
 };
 
 function season(settings: Gio.Settings): SeasonChoice {
@@ -118,7 +135,7 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		page.add(colony);
 		colony.add(spinRow(settings, "cat-count", "Cats", null, 1, 8));
 		page.add(this._catsGroup(settings, palettes, preview));
-		page.add(this._christmasGroup(settings));
+		page.add(this._seasonsGroup(settings));
 
 		// -- Behaviour ------------------------------------------------------
 		const behaviour = new Adw.PreferencesGroup({
@@ -529,10 +546,11 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 				catPalettes: catPalettes(),
 				catCoats: catCoats(),
 				catAccessories: catAccessories(),
+				christmasHats: settings.get_boolean(BOOL_SETTINGS.christmasHats.key),
 			};
-			const festive = isChristmas(season(settings), new Date());
+			const now = currentSeason(season(settings), new Date());
 			rows.forEach((r, i) => {
-				r.picture?.setLook(resolveCatLook(view, i, palettes, festive));
+				r.picture?.setLook(resolveCatLook(view, i, palettes, now));
 			});
 		};
 
@@ -673,39 +691,60 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 
 		rebuild();
 		settings.connect("changed::cat-count", rebuild);
-		settings.connect(`changed::${CHOICE_SETTINGS.season.key}`, refreshPreviews);
+		for (const { key } of [CHOICE_SETTINGS.season, BOOL_SETTINGS.christmasHats])
+			settings.connect(`changed::${key}`, refreshPreviews);
 		return group;
 	}
 
-	/** When the hats and the snow come out. */
-	private _christmasGroup(settings: Gio.Settings): Adw.PreferencesGroup {
-		const group = new Adw.PreferencesGroup({ title: "Christmas" });
+	/**
+	 * Which season the cats dress up for, then one row per season that opens to
+	 * the settings of its own.
+	 */
+	private _seasonsGroup(settings: Gio.Settings): Adw.PreferencesGroup {
+		const group = new Adw.PreferencesGroup({
+			title: "Seasons",
+			description: "The cats dress up for the time of year.",
+		});
 		const { key, choices } = CHOICE_SETTINGS.season;
-		const when = new Adw.ComboRow({
-			title: "Christmas for the cats",
-			subtitle: "Every cat puts on a Santa hat.",
-			model: Gtk.StringList.new(choices.map((c) => SEASON_LABELS[c])),
+		const picker = new Adw.ComboRow({
+			title: "Season",
+			subtitle:
+				"Automatic follows the calendar. Pick a season to keep it on all year.",
+			model: Gtk.StringList.new(choices.map(seasonLabel)),
 			selected: choices.indexOf(season(settings)),
 		});
-		const snow = switchRow(
-			settings,
-			"snow",
-			"Snow",
-			"Flakes fall on the dock. They stop while the cats are asleep.",
-		);
-		const sync = (): void => {
-			when.selected = choices.indexOf(season(settings));
-			snow.sensitive = season(settings) !== "off";
-		};
-		when.connect("notify::selected", () => {
-			const choice = choices[when.selected];
+		picker.connect("notify::selected", () => {
+			const choice = choices[picker.selected];
 			if (choice && choice !== season(settings))
 				settings.set_string(key, choice);
 		});
+		group.add(picker);
+
+		const now = currentSeason(season(settings), new Date());
+		const rows = SEASON_NAMES.map((name) => {
+			const { title, dates, settings: own } = SEASONS[name];
+			const row = new Adw.ExpanderRow({ title, subtitle: dates });
+			for (const setting of own) {
+				const spec = BOOL_SETTINGS[setting];
+				const label = SEASON_SETTING_LABELS[setting] ?? {
+					title: spec.key,
+					subtitle: "",
+				};
+				row.add_row(switchRow(settings, spec.key, label.title, label.subtitle));
+			}
+			row.expanded = name === now;
+			group.add(row);
+			return { name, row };
+		});
+
+		const sync = (): void => {
+			const choice = season(settings);
+			picker.selected = choices.indexOf(choice);
+			for (const { name, row } of rows)
+				row.sensitive = seasonInUse(choice, name);
+		};
 		settings.connect(`changed::${key}`, sync);
 		sync();
-		group.add(when);
-		group.add(snow);
 		return group;
 	}
 

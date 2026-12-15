@@ -26,7 +26,7 @@ import {
 	type Span,
 } from "./props.js";
 import { RubDetector } from "./rub.js";
-import { isChristmas } from "./season.js";
+import { currentSeason, type Season } from "./season.js";
 import { Snowfall } from "./snow.js";
 import { Playground, playRate } from "./social.js";
 import type {
@@ -242,8 +242,8 @@ export class Colony {
 	/** Made on the first update, so a colony that never runs draws nothing. */
 	private _nameTag: NameTag | null = null;
 	private readonly _snow: Snowfall;
-	/** Whether it is Christmas, and the seconds until that is looked up again. */
-	private _festive = false;
+	/** The season it is, and the seconds until that is looked up again. */
+	private _season: Season | null = null;
 	private _seasonIn = SEASON_CHECK;
 	private _size = 0;
 	private _layoutKey = "";
@@ -288,13 +288,13 @@ export class Colony {
 	/** What every cat should have on today, making sure the sprites exist. */
 	private _looks(settings: Settings): Look[] {
 		this._seasonIn = SEASON_CHECK;
-		this._festive = isChristmas(
+		this._season = currentSeason(
 			settings.season,
 			this._host.now?.() ?? new Date(),
 		);
 		const { sprites } = this._host;
 		const looks = Array.from({ length: settings.count }, (_, i) =>
-			resolveCatLook(settings, i, sprites.palettes, this._festive),
+			resolveCatLook(settings, i, sprites.palettes, this._season),
 		);
 		sprites.wear(looks);
 		return looks;
@@ -496,7 +496,7 @@ export class Colony {
 		}
 		this._layout(world, world.icons);
 
-		// Christmas starts and ends while the desktop stays logged in.
+		// Seasons start and end while the desktop stays logged in.
 		this._seasonIn -= dt;
 		if (this._seasonIn <= 0) {
 			const looks = this._looks(settings);
@@ -579,7 +579,9 @@ export class Colony {
 		const [first] = this.cats;
 		this._snow.update(
 			dt,
-			this._festive && settings.snow && !this._catsAsleep(settings),
+			this._season === "christmas" &&
+				settings.christmasSnow &&
+				!this._catsAsleep(settings),
 			world.bar,
 			// The icon size again, in the space the cats are placed in.
 			first ? (size * first.size) / first.iconSize : size,

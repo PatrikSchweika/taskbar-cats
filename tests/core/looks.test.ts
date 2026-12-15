@@ -14,6 +14,7 @@ import {
 	resolveCatLook,
 	startingCoat,
 } from "../../src/core/looks.ts";
+import type { Season } from "../../src/core/season.ts";
 import { makeSettings } from "../support/core/harness.ts";
 
 const AVAILABLE = Object.keys(PALETTES);
@@ -24,8 +25,8 @@ const CATS = join(
 );
 const read = (path: string) => readFileSync(join(CATS, path), "utf8");
 
-const look = (over = {}, festive = false, index = 0): Look =>
-	resolveCatLook(makeSettings(over), index, AVAILABLE, festive);
+const look = (over = {}, season: Season | null = null, index = 0): Look =>
+	resolveCatLook(makeSettings(over), index, AVAILABLE, season);
 
 /** A look composed for real, from the committed art. */
 function compose(l: Look, animation = "sit", frame = 0): string {
@@ -82,14 +83,19 @@ describe("resolveCatLook", () => {
 
 	it("puts the picked accessory on, then the hat at Christmas", () => {
 		const over = { catAccessories: ["", "bell #00ff00"] };
-		assert.deepEqual(look(over, false, 0).layers, []);
-		const worn = look(over, true, 1);
+		assert.deepEqual(look(over, null, 0).layers, []);
+		const worn = look(over, "christmas", 1);
 		assert.deepEqual(
 			worn.layers.map((l) => l.name),
 			["bell", "santa-hat"],
 		);
 		assert.equal(worn.layers[0]?.colours?.B, "#00ff00");
 		assert.equal(worn.layers[1]?.colours, null, "the hat stays red");
+	});
+
+	it("leaves the hat off when that is switched off", () => {
+		const off = look({ christmasHats: false }, "christmas");
+		assert.equal(isStock(off), true);
 	});
 
 	it("drops an accessory that does not parse", () => {
@@ -105,13 +111,13 @@ describe("resolveCatLook", () => {
 		const custom = { catPalettes: ["custom"], catCoats: [COAT] };
 		const all = [
 			look(),
-			look({}, true),
+			look({}, "christmas"),
 			look({ catAccessories: ["collar #00ff00"] }),
 			look({ catAccessories: ["collar #00ff01"] }),
 			look({ catAccessories: ["bow #00ff00"] }),
 			look(custom),
 			look({ ...custom, catCoats: [COAT.replace("stripes", "plain")] }),
-			look({ ...custom, catAccessories: ["bow #00ff00"] }, true),
+			look({ ...custom, catAccessories: ["bow #00ff00"] }, "christmas"),
 		].map((l) => l.key);
 		assert.equal(new Set(all).size, all.length);
 		for (const key of all) assert.match(key, /^[a-z0-9+-]+$/);
@@ -164,7 +170,9 @@ describe("composeFrame", () => {
 	});
 
 	it("lays accessories over the cat inside one document", () => {
-		const svg = compose(look({ catAccessories: ["collar #00ff00"] }, true));
+		const svg = compose(
+			look({ catAccessories: ["collar #00ff00"] }, "christmas"),
+		);
 		assert.equal(svg.match(/<svg/g)?.length, 1);
 		assert.equal(svg.match(/<\/svg>/g)?.length, 1);
 		assert.equal(svg.trimEnd().endsWith("</svg>"), true);

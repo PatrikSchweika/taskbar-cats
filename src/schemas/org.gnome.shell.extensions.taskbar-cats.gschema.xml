@@ -165,11 +165,17 @@
         <choice value="off"/>
       </choices>
       <default>'auto'</default>
-      <summary>Christmas</summary>
-      <description>Santa hats and snow. "auto" shows them from 1 December to 6 January, "christmas" always, "off" never.</description>
+      <summary>Season the cats dress up for</summary>
+      <description>"auto" follows the date, "off" never dresses up, and a season's name keeps that one on all year.</description>
     </key>
 
-    <key name="snow" type="b">
+    <key name="christmas-hats" type="b">
+      <default>true</default>
+      <summary>Santa hats at Christmas</summary>
+      <description>Every cat wears a Santa hat while it is Christmas for the cats.</description>
+    </key>
+
+    <key name="christmas-snow" type="b">
       <default>true</default>
       <summary>Snow at Christmas</summary>
       <description>Let snow fall on the dock while it is Christmas for the cats.</description>

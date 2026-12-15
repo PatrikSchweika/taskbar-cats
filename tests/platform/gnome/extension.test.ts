@@ -57,7 +57,8 @@ const DEFAULTS: Record<string, unknown> = {
 	"cat-accessories": [],
 	// Not "auto": the suite has to pass in December too.
 	season: "off",
-	snow: true,
+	"christmas-hats": true,
+	"christmas-snow": true,
 };
 
 interface Harness {
@@ -352,6 +353,22 @@ describe("TaskbarCatsExtension", () => {
 			ext.disable();
 		});
 
+		it("takes the hats off, live, when they are switched off", async () => {
+			const { ext, settings } = enableExtension({
+				"cat-count": 1,
+				season: "christmas",
+			});
+			await __finishIO();
+			tick(60);
+			const shown = () =>
+				(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path;
+			assert.match(shown(), /santa-hat/);
+			settings.__change("christmas-hats", false);
+			tick(10);
+			assert.doesNotMatch(shown(), /santa-hat/);
+			ext.disable();
+		});
+
 		it("gives up on a look quietly when it is disabled meanwhile", async () => {
 			const { ext } = enableExtension({ season: "christmas" });
 			ext.disable();
@@ -444,7 +461,7 @@ describe("TaskbarCatsExtension", () => {
 		it("stops for its own switch", () => {
 			const { ext, settings } = enableExtension({ season: "christmas" });
 			tick(60);
-			settings.__change("snow", false);
+			settings.__change("christmas-snow", false);
 			tick(600);
 			assert.equal(flakes().length, 0);
 			ext.disable();

@@ -1578,11 +1578,22 @@ describe("Christmas", () => {
 		const host = fakeHost();
 		host.date = CHRISTMAS;
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1, snow: false });
+		const settings = makeSettings({ count: 1, christmasSnow: false });
 		colony.sync(settings, [], makeBounds());
 		tick(colony, settings, 5);
 		assert.deepEqual(hatted(colony), [true]);
 		assert.equal(host.flakes.length, 0);
+	});
+
+	it("keeps the snow when only the hats are switched off", () => {
+		const host = fakeHost();
+		host.date = CHRISTMAS;
+		const colony = new Colony(host);
+		const settings = makeSettings({ count: 1, christmasHats: false });
+		colony.sync(settings, [], makeBounds());
+		tick(colony, settings, 5);
+		assert.deepEqual(hatted(colony), [false]);
+		assert.ok(host.flakes.length > 0);
 	});
 
 	it("stops snowing over sleeping cats, and only then goes quiet", () => {

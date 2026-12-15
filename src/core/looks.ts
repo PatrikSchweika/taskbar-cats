@@ -22,6 +22,7 @@ import {
 	parseCoat,
 } from "./coat.js";
 import { CUSTOM_PALETTE, type Settings } from "./config.js";
+import type { Season } from "./season.js";
 import { accessoryPath, framePath } from "./sprites.js";
 
 /** What a cat can be given to wear, in the order the settings show it. */
@@ -112,13 +113,16 @@ function customCoat(
  * Everything cat `index` has on. Shared with the settings UIs, so a preview
  * shows exactly what the cat will get.
  *
- * @param festive whether it is Christmas for the cats right now.
+ * @param season the one it is right now, if any.
  */
 export function resolveCatLook(
-	settings: Pick<Settings, "catPalettes" | "catCoats" | "catAccessories">,
+	settings: Pick<
+		Settings,
+		"catPalettes" | "catCoats" | "catAccessories" | "christmasHats"
+	>,
 	index: number,
 	available: readonly string[],
-	festive: boolean,
+	season: Season | null,
 ): Look {
 	const coat = customCoat(settings, index);
 	const look: Look = coat
@@ -143,7 +147,7 @@ export function resolveCatLook(
 			colours: accessoryPalette(accessory.colour),
 		});
 	}
-	if (festive) {
+	if (season === "christmas" && settings.christmasHats) {
 		look.key += `+${SANTA_HAT}`;
 		look.layers.push({ name: SANTA_HAT, colours: null });
 	}

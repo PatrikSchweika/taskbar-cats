@@ -17,7 +17,7 @@ const dressed = (accessory: string): Look =>
 		makeSettings({ catAccessories: [accessory] }),
 		0,
 		MANIFEST.palettes,
-		false,
+		null,
 	);
 const STOCK = dressed("");
 const RED = dressed("collar #ff0000");

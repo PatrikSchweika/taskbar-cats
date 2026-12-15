@@ -39,7 +39,12 @@ import {
 	resolveCatLook,
 	startingCoat,
 } from "../../../core/looks.js";
-import { isChristmas } from "../../../core/season.js";
+import {
+	currentSeason,
+	SEASON_NAMES,
+	SEASONS,
+	seasonInUse,
+} from "../../../core/season.js";
 import {
 	previewAnimation,
 	type SpriteManifest,
@@ -110,24 +115,19 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 		title: "Show names on hover",
 		hint: "hold the pointer over a cat to see its name",
 	},
-	snow: {
-		title: "Snow at Christmas",
-		hint: "flakes fall on the taskbar, and stop while the cats are asleep",
-	},
 	season: {
-		title: "Christmas for the cats",
-		hint: "every cat puts on a Santa hat",
+		title: "Season",
+		hint: "automatic follows the calendar; pick a season to keep it on all year",
+	},
+	christmasHats: { title: "Santa hats", hint: "every cat puts one on" },
+	christmasSnow: {
+		title: "Snow",
+		hint: "flakes fall on the taskbar, and stop while the cats are asleep",
 	},
 	social: {
 		title: "Cats play together",
 		hint: "idle cats sometimes chase, play-fight or groom each other",
 	},
-};
-
-const SEASON_LABELS: Record<SeasonChoice, string> = {
-	auto: "Automatic (1 Dec to 6 Jan)",
-	christmas: "Always on",
-	off: "Off",
 };
 
 const PATTERN_LABELS: Record<Coat["pattern"], string> = {
@@ -157,11 +157,11 @@ function element<K extends keyof HTMLElementTagNameMap>(
 /** A drop-down offering `values`, each under its label. */
 function dropDown<T extends string>(
 	values: readonly T[],
-	labels: Record<T, string>,
+	label: (value: T) => string,
 ): HTMLSelectElement {
 	const select = element("select");
 	for (const value of values)
-		select.appendChild(new Option(labels[value], value));
+		select.appendChild(new Option(label(value), value));
 	return select;
 }
 
@@ -249,51 +249,38 @@ async function main(): Promise<void> {
 		form.appendChild(row(label.title, label.hint, input, readout));
 	}
 
-	const season = dropDown(CHOICE_SETTINGS.season.choices, SEASON_LABELS);
-	season.value = current.season;
-	season.addEventListener("change", () => {
-		cats.apply({ season: season.value as SeasonChoice });
-	});
-	sync.push((settings) => {
-		season.value = settings.season;
-	});
-	const seasonRow = row(LABELS.season.title, LABELS.season.hint, season);
-
-	for (const [name, spec] of Object.entries(BOOL_SETTINGS)) {
-		// The snow is part of Christmas, so the two sit together.
-		if (name === "snow") form.appendChild(seasonRow);
-
-		const label = LABELS[name] ?? { title: spec.key };
+	const boolRow = (
+		name: string,
+		key: string,
+	): { wrapper: HTMLElement; input: HTMLInputElement } => {
+		const label = LABELS[name] ?? { title: key };
 		const input = element("input");
 		input.type = "checkbox";
 		input.checked = current[name as keyof Settings] as boolean;
-
-		// The GNOME backend shakes the real dock icon while a cat claws it.
-		// Nothing outside explorer.exe can do that to a taskbar button, so the
-		// setting is shown, explained and disabled rather than quietly missing.
-		const unsupported = name === "wiggleIcons";
-		input.disabled = unsupported;
-
 		input.addEventListener("change", () => {
 			cats.apply({ [name]: input.checked } as Partial<Settings>);
 		});
 		sync.push((settings) => {
 			input.checked = settings[name as keyof Settings] as boolean;
 		});
+		return { wrapper: row(label.title, label.hint, input), input };
+	};
 
-		const wrapper = row(label.title, label.hint, input);
-		if (unsupported) wrapper.classList.add("disabled");
-		form.appendChild(wrapper);
-
-		// No Christmas, no snow: the switch would do nothing.
-		if (name === "snow") {
-			const syncSnow = (choice: SeasonChoice): void => {
-				input.disabled = choice === "off";
-				wrapper.classList.toggle("disabled", input.disabled);
-			};
-			syncSnow(current.season);
-			sync.push((settings) => syncSnow(settings.season));
+	const seasonal = new Set<string>(
+		SEASON_NAMES.flatMap((name) => SEASONS[name].settings),
+	);
+	for (const [name, { key }] of Object.entries(BOOL_SETTINGS)) {
+		// Those of a season are with that season, below.
+		if (seasonal.has(name)) continue;
+		const { wrapper, input } = boolRow(name, key);
+		// The GNOME backend shakes the real dock icon while a cat claws it.
+		// Nothing outside explorer.exe can do that to a taskbar button, so the
+		// setting is shown, explained and disabled rather than quietly missing.
+		if (name === "wiggleIcons") {
+			input.disabled = true;
+			wrapper.classList.add("disabled");
 		}
+		form.appendChild(wrapper);
 	}
 
 	// -- each cat ----------------------------------------------------------
@@ -387,9 +374,9 @@ async function main(): Promise<void> {
 		};
 
 		const looks = (settings: Settings) => {
-			const festive = isChristmas(settings.season, new Date());
+			const season = currentSeason(settings.season, new Date());
 			return controls.map((_, i) =>
-				resolveCatLook(settings, i, description.palettes, festive),
+				resolveCatLook(settings, i, description.palettes, season),
 			);
 		};
 
@@ -431,7 +418,7 @@ async function main(): Promise<void> {
 					palette.appendChild(new Option("Custom", CUSTOM_PALETTE));
 					block.appendChild(row("Fur palette", undefined, palette));
 
-					const pattern = dropDown(PATTERNS, PATTERN_LABELS);
+					const pattern = dropDown(PATTERNS, (p) => PATTERN_LABELS[p]);
 					const fur = colourInput();
 					const markings = colourInput();
 					const eyes = colourInput();
@@ -444,7 +431,7 @@ async function main(): Promise<void> {
 					];
 					block.append(...coatRows);
 
-					const accessory = dropDown(ACCESSORIES, ACCESSORY_LABELS);
+					const accessory = dropDown(ACCESSORIES, (a) => ACCESSORY_LABELS[a]);
 					accessory.insertBefore(new Option("None", ""), accessory.firstChild);
 					block.appendChild(row("Accessory", undefined, accessory));
 					const accessoryColour = colourInput();
@@ -564,6 +551,55 @@ async function main(): Promise<void> {
 		sync.push(render);
 	};
 	catRows();
+
+	// -- seasons -----------------------------------------------------------
+	// Which season the cats dress up for, then a block per season with the
+	// settings of its own.
+	const seasons = (): void => {
+		const section = element("div", "seasons");
+		section.appendChild(element("div", "title", "Seasons"));
+		section.appendChild(
+			element("div", "hint", "The cats dress up for the time of year."),
+		);
+		form.appendChild(section);
+
+		const { choices } = CHOICE_SETTINGS.season;
+		const picker = dropDown(choices, (choice) => {
+			if (choice === "auto") return "Automatic";
+			return choice === "off" ? "Off" : SEASONS[choice].title;
+		});
+		picker.addEventListener("change", () => {
+			cats.apply({ season: picker.value as SeasonChoice });
+		});
+		section.appendChild(row(LABELS.season.title, LABELS.season.hint, picker));
+
+		const blocks = SEASON_NAMES.map((name) => {
+			const { title, dates, settings: own } = SEASONS[name];
+			const block = element("div", "season");
+			block.appendChild(element("div", "title", title));
+			block.appendChild(element("div", "hint", dates));
+			const switches = own.map((setting) =>
+				boolRow(setting, BOOL_SETTINGS[setting].key),
+			);
+			for (const { wrapper } of switches) block.appendChild(wrapper);
+			section.appendChild(block);
+			return { name, switches };
+		});
+
+		const render = (settings: Settings): void => {
+			picker.value = settings.season;
+			for (const { name, switches } of blocks) {
+				const idle = !seasonInUse(settings.season, name);
+				for (const { wrapper, input } of switches) {
+					input.disabled = idle;
+					wrapper.classList.toggle("disabled", idle);
+				}
+			}
+		};
+		render(current);
+		sync.push(render);
+	};
+	seasons();
 
 	// -- positions ---------------------------------------------------------
 	// One slider per bed, post and bowl — a percentage of the floor from the left —

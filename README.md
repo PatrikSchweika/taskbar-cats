@@ -88,8 +88,9 @@ All settings apply at once. No restart is needed.
 | Hungry after | 1800 | Seconds after a meal before a cat is hungry again |
 | Bed / post / bowl positions | Auto | Where each bed, post or bowl stands, as a percent of the screen width |
 | Mouse visits | 120 | Seconds between mice. 0 means no mice |
-| Christmas for the cats | Automatic | Every cat wears a Santa hat. Automatic means 1 December to 6 January. It can also be always on, or off |
-| Snow at Christmas | on | Snow falls on the dock or taskbar, and nowhere else, while it is Christmas for the cats. It stops while they sleep. On Windows it needs the taskbar at the bottom of the screen |
+| Season | Automatic | The season the cats dress up for. Automatic follows the calendar. Pick a season to keep it on all year, or turn it off |
+| Christmas: Santa hats | on | Every cat wears a Santa hat |
+| Christmas: snow | on | Snow falls on the dock or taskbar, and nowhere else. It stops while the cats sleep. On Windows it needs the taskbar at the bottom of the screen |
 | Animation frame rate | 12 | Sprite frames per second |
 
 The settings show a small animated preview of what each cat will wear.
@@ -102,6 +103,12 @@ stripes, points like a siamese, or patches like a calico), then a colour for the
 fur, the markings and the eyes. The belly and the outline are shades of the fur
 colour. If you go back to a palette, the cat keeps your custom coat for next
 time.
+
+### Seasons
+
+The cats dress up for the time of year, and each season has its own settings.
+There is one so far: Christmas, from 1 December to 6 January, with Santa hats and
+snow.
 
 ### Petting
 

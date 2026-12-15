@@ -62,10 +62,12 @@ export interface Settings extends CatConfig {
 	 * missing means none.
 	 */
 	catAccessories: string[];
-	/** Whether Christmas follows the date, or is forced on or off. */
+	/** The season to dress for: by the date, always the same one, or none. */
 	season: SeasonChoice;
+	/** Every cat wears a Santa hat at Christmas. */
+	christmasHats: boolean;
 	/** Snow falls on the dock at Christmas. */
-	snow: boolean;
+	christmasSnow: boolean;
 	/**
 	 * The accelerator that hides and shows the cats, in GTK syntax
 	 * ("<Control><Alt>c"). At most one entry; an empty list means unbound.
@@ -112,7 +114,8 @@ export const BOOL_SETTINGS = {
 	wiggleIcons: { key: "wiggle-icons", default: true },
 	social: { key: "cats-play", default: true },
 	nameTags: { key: "name-tags", default: true },
-	snow: { key: "snow", default: true },
+	christmasHats: { key: "christmas-hats", default: true },
+	christmasSnow: { key: "christmas-snow", default: true },
 } as const satisfies Record<string, { key: string; default: boolean }>;
 
 /** Settings with a fixed set of answers; anything else becomes the default. */
