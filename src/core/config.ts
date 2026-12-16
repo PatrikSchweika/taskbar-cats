@@ -23,8 +23,6 @@ export interface Settings extends CatConfig {
 	social: boolean;
 	/** Hovering over a cat shows its name. */
 	nameTags: boolean;
-	/** How often idle cats start a game, 1 (rarely) to 10 (all the time). */
-	playFrequency: number;
 	/** Cat beds standing on the floor for sleepy cats to curl up in. */
 	beds: number;
 	/** Scratching posts on the floor, clawed instead of (or as well as) icons. */
@@ -77,20 +75,15 @@ interface IntSpec {
  * config is legible next to the schema.
  */
 export const INT_SETTINGS = {
-	maxSpeed: { key: "max-speed", default: 160, min: 40, max: 600 },
-	attraction: { key: "mouse-attraction", default: 60, min: 0, max: 100 },
-	attractRadius: { key: "attract-radius", default: 260, min: 40, max: 1200 },
-	sleepAfter: { key: "sleep-after", default: 20, min: 0, max: 600 },
 	fps: { key: "animation-fps", default: 12, min: 4, max: 30 },
 	beds: { key: "bed-count", default: 0, min: 0, max: 8 },
 	scratchers: { key: "scratcher-count", default: 0, min: 0, max: 8 },
 	bowls: { key: "bowl-count", default: 0, min: 0, max: 8 },
-	hungerAfter: { key: "hunger-after", default: 1800, min: 60, max: 14400 },
 	mouseInterval: { key: "mouse-interval", default: 120, min: 0, max: 3600 },
-	playFrequency: { key: "play-frequency", default: 5, min: 1, max: 10 },
 } as const satisfies Record<string, IntSpec>;
 
 export const BOOL_SETTINGS = {
+	followPointer: { key: "follow-pointer", default: true },
 	scratchIcons: { key: "scratch-icons", default: true },
 	wiggleIcons: { key: "wiggle-icons", default: true },
 	social: { key: "cats-play", default: true },
@@ -100,6 +93,29 @@ export const BOOL_SETTINGS = {
 	newYearHats: { key: "new-year-hats", default: true },
 	newYearConfetti: { key: "new-year-confetti", default: true },
 } as const satisfies Record<string, { key: string; default: boolean }>;
+
+/**
+ * What older versions asked for the whole colony and each cat's temperament
+ * now answers. Only the first is still read, by {@link convertFollowPointer};
+ * all stay in the GSettings schema.
+ */
+export const REPLACED_KEYS = [
+	"mouse-attraction",
+	"attract-radius",
+	"max-speed",
+	"sleep-after",
+	"play-frequency",
+	"hunger-after",
+] as const;
+
+/**
+ * What follow-pointer is for someone who has not set it yet: off if they had
+ * told their cats to ignore the pointer, which 5 or less did.
+ */
+export function convertFollowPointer(src: Record<string, unknown>): boolean {
+	const old = src[REPLACED_KEYS[0]];
+	return !(typeof old === "number" && old <= 5);
+}
 
 /** Settings with a fixed set of answers; anything else becomes the default. */
 export const CHOICE_SETTINGS = {
@@ -220,6 +236,8 @@ export function normalizeSettings(raw: unknown): Settings {
 		const value = src[spec.key];
 		if (typeof value === "boolean")
 			(out as unknown as Record<string, boolean>)[name] = value;
+		else if (name === "followPointer")
+			out.followPointer = convertFollowPointer(src);
 	}
 	for (const [name, spec] of Object.entries(CHOICE_SETTINGS))
 		(out as unknown as Record<string, string>)[name] = normalizeChoice(

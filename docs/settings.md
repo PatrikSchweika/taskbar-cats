@@ -8,19 +8,20 @@ The settings open with a list of your cats. You have three to begin with, and
 there is room for eight.
 
 **Adopt** takes in a new cat and opens its page. Each one turns up with a name,
-a fur, a tail and perhaps an accessory of its own. If you would rather have met
+a temperament, a fur, a tail and perhaps an accessory of its own. If you would rather have met
 another cat, press *Surprise me*.
 
 **Surprise me** is on every cat's page. It tries on a random fur, tail and
 accessory, and leaves the size alone. A cat you have only just adopted gets
-another name too, unless you chose its name yourself. For just a random name,
-press the button next to the name.
+another name and temperament too, except for what you chose yourself. Any other
+cat stays who it is. For just a random name, press the button next to the name.
 
 **Undo**, beside it, takes these back one at a time until you leave the page.
 
 Click a cat to open its page, where you can change:
 
 - **Name**, up to 24 characters. It is on the cat's name tag too.
+- **Temperament**: how it behaves (see below).
 - **Fur**: one of six, or your own colours (see below).
 - **Tail**: regular, a bobtail, long, fluffy or curled. Goes with any fur.
 - **Accessory**: none, a collar, a collar with a bell, or a bow tie, in any
@@ -36,6 +37,31 @@ To be without cats for a while, use *Hide or show the cats*.
 
 If you update from a version where you set how many cats there were, they all
 stay and look as they did. The ones without a name get one.
+
+### Temperaments
+
+A cat's temperament decides how it spends its day. Pick another one and the cat
+changes its ways at once.
+
+| Temperament | What to expect |
+|---|---|
+| Easygoing | A bit of everything, in no hurry |
+| Lazy | Walks where others trot, shows little interest in your pointer and is the first to nap. Every few minutes it also naps while you work, in a bed if there is one |
+| Playful | Starts most of the games. Every few minutes it tears off to the far end of the screen for no reason |
+| Hunter | The fastest, and notices your pointer from furthest away. It runs up, creeps closer, watches, and pounces |
+| Aloof | Ignores your pointer and never plays. If another cat settles beside it, it moves somewhere quieter |
+| Glutton | Hungry twice as often as the others. It likes to wait beside the food bowl. With no bowl out, it begs at the end of your icons |
+
+Whatever their temperament, all cats hunt the mouse, purr when you rub them, hold
+still under your pointer, and go to sleep once you have been away for a while.
+
+A new cat is never easygoing, but you can make it so. Cats from before there were
+temperaments are easygoing, which is how every cat used to behave.
+
+Temperaments replace the settings *Mouse attraction*, *Attraction radius*, *Top
+speed*, *Nap after*, *Play frequency* and *Hungry after*. Values you had set
+there no longer apply. If your cats ignored the pointer because *Mouse
+attraction* was 5 or less, *Cats follow the pointer* starts switched off.
 
 ### Your own fur colours
 
@@ -57,12 +83,8 @@ The names below are the ones on GNOME. On Windows two are worded differently:
 | Christmas: snow | on | Snow falls along the bottom of the screen, no higher than the dock or taskbar. It stops while the cats sleep. With a dock on the side of the screen it falls on the dock alone. On Windows it needs the taskbar at the bottom of the screen |
 | New Year: party hats | on | Every cat wears a party hat |
 | New Year: confetti | on | Coloured confetti falls where the snow does, under the same rules |
-| Mouse attraction | 60 | How strongly cats chase the pointer. 0 turns it off |
-| Attraction radius | 260 | How far from the bottom of the screen the pointer still matters |
-| Top speed | 160 | Pixels per second when running |
-| Nap after | 20 | Seconds without movement before a cat sleeps. 0 keeps them awake |
+| Cats follow the pointer | on | Cats come to your pointer, each in its own way. Off means they ignore it, and hunters do not stalk it |
 | Cats play together | on | Idle cats sometimes chase, play-fight or groom each other |
-| Play frequency | 5 | How often idle cats start a game, from 1 (rarely) to 10 (all the time) |
 | Show names on hover | on | Hold the pointer over a cat to see its name |
 | Hide or show the cats | Ctrl+Alt+C | A keyboard shortcut that hides every cat and brings them back. Works in any program. Clear it to turn it off |
 | Scratch app icons | on | Cats stop at an icon and claw it |
@@ -70,7 +92,6 @@ The names below are the ones on GNOME. On Windows two are worded differently:
 | Cat beds | 0 | Beds next to the dock (0 to 8). Sleepy cats walk to a free bed |
 | Scratching posts | 0 | Posts next to the dock (0 to 8). Cats claw these as well as icons. To save your icons completely, also turn off *Scratch app icons* |
 | Food bowls | 0 | Bowls next to the dock (0 to 8). Hungry cats eat from them. Rub the pointer over an empty bowl to fill it |
-| Hungry after | 1800 | Seconds after a meal before a cat is hungry again |
 | Bed / post / bowl positions | Auto | Where each bed, post or bowl stands, as a percent of the screen width |
 | Mouse visits | 120 | Seconds between mice. 0 means no mice |
 | Animation frame rate | 12 | Sprite frames per second |

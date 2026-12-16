@@ -6,7 +6,7 @@
     <key name="cats" type="as">
       <default>[]</default>
       <summary>The cats</summary>
-      <description>One JSON object per cat, with its id, name, fur, coat, tail, accessory and size. Empty until the cats are first made, from the keys below that this one replaces.</description>
+      <description>One JSON object per cat, with its id, name, fur, coat, tail, accessory, size and temperament. Empty until the cats are first made, from the keys below that this one replaces.</description>
     </key>
 
     <key name="cat-count" type="i">
@@ -16,25 +16,31 @@
       <description>Replaced by "cats", and only read to make them after an update. How many cats live on the dock.</description>
     </key>
 
+    <key name="follow-pointer" type="b">
+      <default>true</default>
+      <summary>Cats follow the pointer</summary>
+      <description>Each in its own way. Off means they ignore it.</description>
+    </key>
+
     <key name="max-speed" type="i">
       <default>160</default>
       <range min="40" max="600"/>
       <summary>Top speed in pixels per second</summary>
-      <description>How fast a cat can run along the dock.</description>
+      <description>Replaced by each cat's temperament, and no longer read. How fast a cat can run along the dock.</description>
     </key>
 
     <key name="mouse-attraction" type="i">
       <default>60</default>
       <range min="0" max="100"/>
       <summary>Mouse attraction</summary>
-      <description>How strongly cats are drawn to the pointer. 0 means they ignore it.</description>
+      <description>Replaced by each cat's temperament and "follow-pointer", and only read to set that one after an update. How strongly cats are drawn to the pointer. 0 means they ignore it.</description>
     </key>
 
     <key name="attract-radius" type="i">
       <default>260</default>
       <range min="40" max="1200"/>
       <summary>Attraction radius</summary>
-      <description>How far above the bottom of the screen the pointer can be and still interest the cats.</description>
+      <description>Replaced by each cat's temperament, and no longer read. How far above the bottom of the screen the pointer can be and still interest the cats.</description>
     </key>
 
     <key name="scratch-icons" type="b">
@@ -65,14 +71,14 @@
       <range min="1" max="10"/>
       <default>5</default>
       <summary>How often the cats play</summary>
-      <description>How often idle cats start a game, from 1 (rarely) to 10 (all the time).</description>
+      <description>Replaced by each cat's temperament, and no longer read. How often idle cats start a game, from 1 (rarely) to 10 (all the time).</description>
     </key>
 
     <key name="sleep-after" type="i">
       <default>20</default>
       <range min="0" max="600"/>
       <summary>Seconds of stillness before cats nap</summary>
-      <description>0 means the cats never sleep.</description>
+      <description>Replaced by each cat's temperament, and no longer read. 0 means the cats never sleep.</description>
     </key>
 
     <key name="animation-fps" type="i">
@@ -106,7 +112,7 @@
       <default>1800</default>
       <range min="60" max="14400"/>
       <summary>Hungry after</summary>
-      <description>Seconds after a meal before a cat is hungry again. Only matters when there are bowls.</description>
+      <description>Replaced by each cat's temperament, and no longer read. Seconds after a meal before a cat is hungry again. Only matters when there are bowls.</description>
     </key>
 
     <key name="bed-positions" type="ai">

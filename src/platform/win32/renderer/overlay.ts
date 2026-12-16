@@ -257,7 +257,7 @@ async function main(): Promise<void> {
 		// A dragged prop has to follow the pointer smoothly, so arranging
 		// never drops to the drowsy rate.
 		const step =
-			!arranger && colony.allAsleep(settings) ? DROWSY_INTERVAL_MS / 1000 : 0;
+			!arranger && colony.allAsleep() ? DROWSY_INTERVAL_MS / 1000 : 0;
 		if (elapsed < step) return;
 		last = now;
 

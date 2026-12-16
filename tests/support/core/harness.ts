@@ -1,10 +1,20 @@
 import type { Cat, CatConfig, CatContext } from "../../../src/core/cat.ts";
 import type { CatRecord } from "../../../src/core/cats.ts";
-import type { Bounds, ColonyHost, World } from "../../../src/core/colony.ts";
+import {
+	type Bounds,
+	Colony,
+	type ColonyHost,
+	type World,
+} from "../../../src/core/colony.ts";
 import { defaultSettings, type Settings } from "../../../src/core/config.ts";
 import type { Look } from "../../../src/core/looks.ts";
 import { Mouse } from "../../../src/core/mouse.ts";
 import { Prop, type PropKind } from "../../../src/core/props.ts";
+import {
+	type Temperament,
+	TRAITS,
+	type Traits,
+} from "../../../src/core/temperament.ts";
 import type {
 	CatView,
 	FlakeLook,
@@ -171,14 +181,20 @@ export function makeMouse(x: number, facing = 1, size = 48): Mouse {
 }
 
 export const DEFAULT_CFG: CatConfig = {
-	maxSpeed: 220,
-	attraction: 60,
-	attractRadius: 260,
+	followPointer: true,
 	scratchIcons: true,
-	sleepAfter: 20,
 	fps: 12,
-	hungerAfter: 1800,
 };
+
+/** The numbers of an easygoing cat that is a little fast. */
+export function makeTraits(over: Partial<Traits> = {}): Traits {
+	return { ...TRAITS.easygoing, topSpeed: 220, ...over };
+}
+
+/** Change some numbers of every cat that is in the colony now. */
+export function tune(colony: Colony, over: Partial<Traits>): void {
+	for (const cat of colony.cats) cat.traits = { ...cat.traits, ...over };
+}
 
 export function makeIcon(x: number, w = 48): IconRect {
 	return {
@@ -229,6 +245,17 @@ export function withRandom<T>(values: number[], fn: () => T): T {
 	} finally {
 		Math.random = real;
 	}
+}
+
+/** A small repeatable stand-in for Math.random. */
+export function seeded(seed: number): () => number {
+	let a = seed * 0x9e3779b1;
+	return () => {
+		a = (a + 0x6d2b79f5) | 0;
+		let t = Math.imul(a ^ (a >>> 15), 1 | a);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
 }
 
 // -- the colony -------------------------------------------------------------
@@ -314,12 +341,19 @@ export function makeCats(
 		tail: "",
 		accessory: "",
 		size: "normal" as const,
+		temperament: "easygoing" as const,
 		...over[i],
 	}));
 }
 
 export function makeSettings(over: Partial<Settings> = {}): Settings {
-	return { ...defaultSettings(), ...over };
+	const defaults = defaultSettings();
+	// The three every install starts with, but with no habits to get in the way.
+	const cats = defaults.cats.map((cat) => ({
+		...cat,
+		temperament: "easygoing" as const,
+	}));
+	return { ...defaults, cats, ...over };
 }
 
 /** Bounds a cat can walk: 0..1200 with the floor at 900. */
@@ -336,4 +370,67 @@ export function makeWorld(over: Partial<World> = {}): World {
 		pointer: { x: -5000, y: -5000, idleTime: 0 },
 		...over,
 	};
+}
+
+/** The pointer in one place, moving just enough never to be still. */
+export const pointerAt = (x: number, up: number) => () => ({
+	pointer: { x, y: 900 - up, idleTime: 0 },
+});
+
+/**
+ * A colony of cats of these temperaments on a wide floor, with no mice, and a
+ * clock to run it by. Its luck is seeded, so a test sees the same every time.
+ */
+export function colonyOf(
+	temperaments: readonly Temperament[],
+	over: Partial<Settings> = {},
+	{ width = 3000, seed = 3 } = {},
+) {
+	const host = fakeHost();
+	const colony = new Colony(host);
+	const roam = { min: 0, max: width };
+	const random = seeded(seed);
+	const luck = <T>(fn: () => T): T => {
+		const real = Math.random;
+		Math.random = random;
+		try {
+			return fn();
+		} finally {
+			Math.random = real;
+		}
+	};
+	const out = {
+		host,
+		colony,
+		cats: colony.cats,
+		settings: makeSettings({
+			cats: makeCats(
+				temperaments.length,
+				temperaments.map((temperament) => ({ temperament })),
+			),
+			mouseInterval: 0,
+			...over,
+		}),
+		/** Change the settings the way the settings window does. */
+		sync(change: Partial<Settings> = {}): void {
+			out.settings = { ...out.settings, ...change };
+			luck(() => colony.sync(out.settings, [], { roam, floorY: 900 }));
+		},
+		/** Run for `seconds`, or until `each` returns true. */
+		run(
+			seconds: number,
+			world: (t: number) => Partial<World>,
+			each?: (t: number) => unknown,
+		): boolean {
+			return luck(() => {
+				for (let t = 0; t < seconds; t += 1 / 30) {
+					colony.update(1 / 30, makeWorld({ roam, ...world(t) }), out.settings);
+					if (each?.(t)) return true;
+				}
+				return false;
+			});
+		},
+	};
+	out.sync();
+	return out;
 }

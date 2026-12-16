@@ -1,6 +1,8 @@
+import { type Habit, type HabitMove, makeHabit } from "./habits.js";
 import type { Mouse } from "./mouse.js";
 import type { Prop } from "./props.js";
 import type { PlayRole } from "./social.js";
+import { type Temperament, TRAITS, type Traits } from "./temperament.js";
 import type { CatView, IconRect, SpriteSource } from "./types.js";
 
 export const State = Object.freeze({
@@ -24,16 +26,15 @@ export const State = Object.freeze({
 
 export type CatState = (typeof State)[keyof typeof State];
 
-/** The subset of settings the cats care about. */
+/**
+ * The subset of settings the cats care about. How each one acts within them is
+ * up to its temperament.
+ */
 export interface CatConfig {
-	maxSpeed: number;
-	attraction: number;
-	attractRadius: number;
+	/** The cats come to the pointer, each as keenly as it does. */
+	followPointer: boolean;
 	scratchIcons: boolean;
-	sleepAfter: number;
 	fps: number;
-	/** Seconds after a meal before a cat is hungry again. */
-	hungerAfter: number;
 }
 
 export interface CatContext {
@@ -79,9 +80,14 @@ const FRAME_RATE_SCALE: Record<CatState, number> = {
 	[State.PURR]: 0.3,
 };
 
+/** How much faster a cat must be to overtake one going its way. */
+const OVERTAKE = 1.2;
 const ARRIVE_PX = 7; // close enough to the target to stop
 export const SCRATCH_SECONDS = 1.7;
 export const POUNCE_SECONDS = 0.9;
+/** The part of a leaping pounce spent crouching, and when it has landed. */
+const LEAP_OFF = 0.35;
+const LEAP_LANDED = 0.8;
 const SCRATCH_COOLDOWN = 4.0;
 const FOOT_LIFT = 0; // nudge the feet up off the floor, if a dock needs it
 /** How high the bed's cushion lifts a sleeping cat, as a fraction of its size. */
@@ -142,6 +148,7 @@ interface CatOptions {
 	size: number;
 	x: number;
 	index?: number;
+	temperament?: Temperament;
 }
 
 /**
@@ -179,8 +186,13 @@ export class Cat {
 	 * while there are bowls, and goes back to 0 after a meal.
 	 */
 	hunger: number;
+	/** The numbers it acts on: those of its temperament. */
+	traits: Readonly<Traits>;
 
 	private readonly _sprites: SpriteSource;
+	private _temperament: Temperament;
+	private _habit: Habit | null;
+	private _napping = false;
 	private _look = "";
 	private _frame = 0;
 	private _frameTime = 0;
@@ -199,6 +211,8 @@ export class Cat {
 	/** Seconds spent so far asking by an empty bowl. */
 	private _askedFor = 0;
 	private _interrupted = false;
+	/** The pointer has been still for this cat's own nap delay. */
+	private _sleepy = false;
 	/** Set by the colony before each update: the pointer is over this cat. */
 	hovered = false;
 	/** Seconds of purring left; topped up by every stroke. */
@@ -217,10 +231,14 @@ export class Cat {
 		size,
 		x,
 		index = 0,
+		temperament = "easygoing",
 	}: CatOptions) {
 		this.view = view;
 		this.id = id;
 		this.name = name;
+		this._temperament = temperament;
+		this.traits = TRAITS[temperament];
+		this._habit = makeHabit(this.traits.habit);
 		this._sprites = sprites;
 		this.look = look;
 		this.iconSize = size;
@@ -245,6 +263,21 @@ export class Cat {
 		this._releaseBed();
 		this._releaseBowl();
 		this.view.destroy();
+	}
+
+	get temperament(): Temperament {
+		return this._temperament;
+	}
+
+	/**
+	 * A new temperament shows from the next tick on, with whatever its old
+	 * habit was doing over; the rest stays.
+	 */
+	set temperament(temperament: Temperament) {
+		if (temperament === this._temperament) return;
+		this._temperament = temperament;
+		this.traits = TRAITS[temperament];
+		this._habit = makeHabit(this.traits.habit);
 	}
 
 	get look(): string {
@@ -330,11 +363,24 @@ export class Cat {
 
 	/**
 	 * Whether, on the last tick, something more important than play had this
-	 * cat's attention: a mouse, hunger, the pointer, petting, or sleepiness. A
+	 * cat's attention: a mouse, hunger, the pointer, petting, or sleep. A
 	 * game ends as soon as either cat is interrupted.
 	 */
 	get interrupted(): boolean {
 		return this._interrupted;
+	}
+
+	/**
+	 * Asleep because the pointer has been still for long enough, so it stays
+	 * asleep until something happens.
+	 */
+	get soundAsleep(): boolean {
+		return this.state === State.SLEEP && this._sleepy;
+	}
+
+	/** Napping, or on its way to, although its user is at work. */
+	get napping(): boolean {
+		return this._napping;
 	}
 
 	/**
@@ -361,7 +407,8 @@ export class Cat {
 	 * them bounce off each other and keep the colony in the order it started
 	 * in for ever. A cat that is passing ignores the one it passes, and vice
 	 * versa, so neither is shoved; they overlap for a moment and carry on. Two
-	 * cats walking the same way still queue rather than pile up.
+	 * cats walking the same way still queue rather than pile up, unless the one
+	 * behind is clearly faster.
 	 */
 	private _isPassing(other: Cat): boolean {
 		if (this.rooted) return false;
@@ -373,8 +420,13 @@ export class Cat {
 		// and nudges the two apart.
 		if (Math.abs(this._target - this.x) <= Math.abs(toOther) + ARRIVE_PX)
 			return false;
-		// Walking the same way: fall in behind instead.
-		if (Math.abs(other.vx) > 6 && Math.sign(other.vx) === dir) return false;
+		// Walking the same way: fall in behind instead, unless the other is slow.
+		if (
+			Math.abs(other.vx) > 6 &&
+			Math.sign(other.vx) === dir &&
+			this.traits.topSpeed < other.traits.topSpeed * OVERTAKE
+		)
+			return false;
 		return true;
 	}
 
@@ -511,6 +563,7 @@ export class Cat {
 
 	update(dt: number, ctx: CatContext): void {
 		const { icons, pointer, neighbours, beds, scratchers, bowls, cfg } = ctx;
+		const { traits } = this;
 		// Cheap, and self-corrects if the scale factor changes under us.
 		this._syncPixelSize();
 		this.stateTime += dt;
@@ -518,7 +571,7 @@ export class Cat {
 		this._askCooldown = Math.max(0, this._askCooldown - dt);
 		this._pettedFor = Math.max(0, this._pettedFor - dt);
 		// No bowls, no hunger: the cats are never made to want what is not there.
-		if (bowls.length) this.hunger += dt / cfg.hungerAfter;
+		if (bowls.length) this.hunger += dt / traits.hungerAfter;
 
 		// The dock destroys and recreates icon handles whenever the app list
 		// changes. Holding one across ticks and then reading a property off it
@@ -543,12 +596,12 @@ export class Cat {
 		const minX = ctx.roam.min + half;
 		const maxX = ctx.roam.max - half;
 
-		// Settings are in logical pixels, the way the settings UI and the dock's
-		// own icon size mean them; everything here is in the positioning space.
-		// Without this a 2x display halves the attraction radius and the speed.
+		// Traits are in logical pixels, the way the dock's own icon size is;
+		// everything here is in the positioning space. Without this a 2x display
+		// halves how far a cat notices the pointer, and its speed.
 		const scale = this.iconSize > 0 ? this.size / this.iconSize : 1;
-		const attractRadius = cfg.attractRadius * scale;
-		const topSpeed = cfg.maxSpeed * scale;
+		const noticeRadius = traits.noticeRadius * scale;
+		const topSpeed = traits.topSpeed * scale;
 
 		// --- Is there a mouse? ---------------------------------------------
 		// A mouse trumps everything: the pointer is forgotten and sleepers wake.
@@ -571,26 +624,59 @@ export class Cat {
 			bowls.length > 0 &&
 			this._askCooldown <= 0;
 
+		// --- Sleepy? -------------------------------------------------------
+		const scene = this._habit && {
+			x: this.x,
+			size: this.size,
+			minX,
+			maxX,
+			icons,
+			bowls,
+			neighbours,
+			self: this,
+			pointer,
+		};
+		/** What its habit wants, if it is of this kind and may. */
+		const habit = (ofKind: boolean, clear: boolean): HabitMove | null =>
+			(ofKind && scene && this._habit?.step(dt, scene, clear)) || null;
+		const kind = this._habit?.kind;
+
+		const calm = !mouse && !beingPetted && !underPointer && !seekingFood;
+		const sleepy = calm && pointer.idleTime > traits.napAfter;
+		this._sleepy = sleepy;
+		const nap = habit(kind === "nap", calm);
+		this._napping = nap !== null;
+
+		// --- Somewhere to sleep? -------------------------------------------
+		if (sleepy || nap) {
+			if (!this._bed) this._bed = this._claimBed(beds);
+		} else this._releaseBed();
+		const bed = this._bed;
+		const bedReached = !bed || Math.abs(bed.x - this.x) <= ARRIVE_PX * 2;
+
 		// --- Is the pointer interesting? -----------------------------------
-		const attract = cfg.attraction / 100;
+		// Not to a cat with a bed to go to: the pointer is often left by the
+		// dock, and would keep it from ever getting there. Nor to any other sleepy
+		// cat: with the pointer left at the end of the floor they all want the same
+		// spot, and would push for it instead of sleeping. Easygoing cats still do,
+		// because they move exactly as cats always have.
+		const givesUp = sleepy && (bed || this.temperament !== "easygoing");
+		const interest = traits.interest / 100;
 		const interested =
 			!hunting &&
 			!beingPetted &&
 			!underPointer &&
 			!seekingFood &&
-			attract > 0.05 &&
-			pointer.y > ctx.floorY - attractRadius &&
+			!nap &&
+			!givesUp &&
+			cfg.followPointer &&
+			interest > 0 &&
+			pointer.y > ctx.floorY - noticeRadius &&
 			pointer.y <= ctx.floorY &&
 			pointer.x > minX - 200 &&
 			pointer.x < maxX + 200;
 
-		const sleepy =
-			!mouse &&
-			!beingPetted &&
-			!underPointer &&
-			!seekingFood &&
-			cfg.sleepAfter > 0 &&
-			pointer.idleTime > cfg.sleepAfter;
+		const stalk = habit(kind === "stalk", interested && !sleepy);
 
 		// --- Playing? ------------------------------------------------------
 		// Every drive above play in the chain. A new drive that outranks play
@@ -601,16 +687,18 @@ export class Cat {
 			underPointer ||
 			seekingFood ||
 			interested ||
+			nap !== null ||
 			sleepy;
 		const play = this._interrupted ? null : this.play;
 		if (!play || play.lead) this._dashing = false;
 
-		// --- Somewhere to sleep? -------------------------------------------
-		if (sleepy) {
-			if (!this._bed) this._bed = this._claimBed(beds);
-		} else this._releaseBed();
-		const bed = this._bed;
-		const bedReached = !bed || Math.abs(bed.x - this.x) <= ARRIVE_PX * 2;
+		// --- Up to something of its own? -----------------------------------
+		const whim = habit(
+			kind === "zoomies" || kind === "distance" || kind === "food",
+			!this._interrupted && !play,
+		);
+		const move = stalk ?? whim;
+		const leaping = move?.leap === true;
 
 		// --- Something to eat? ---------------------------------------------
 		// A meal cut short, by a mouse or the bowl going away, uses no food.
@@ -632,7 +720,10 @@ export class Cat {
 		if (!asking) this._askedFor = 0;
 
 		// --- Pick a target -------------------------------------------------
-		if (hunting) {
+		if (move) {
+			this._target = clamp(move.target, minX, maxX);
+			this._wanderIn = 0.5 + Math.random();
+		} else if (hunting) {
 			this._target = clamp(mouse.x, minX, maxX);
 			this._wanderIn = 0.5 + Math.random();
 		} else if (beingPetted) {
@@ -654,7 +745,7 @@ export class Cat {
 			const slot = this.index - (count - 1) / 2;
 			this._target = clamp(pointer.x + slot * this.size * 0.85, minX, maxX);
 			this._wanderIn = 0.5 + Math.random();
-		} else if (sleepy) {
+		} else if (sleepy || nap) {
 			// Asleep: stay where you are — unless there is a bed to get to.
 			this._target = bed ? clamp(bed.x, minX, maxX) : this.x;
 		} else if (play) {
@@ -665,7 +756,9 @@ export class Cat {
 			this._wanderIn -= dt;
 			if (this._wanderIn <= 0) {
 				this._wanderIn = 3 + Math.random() * 6;
-				this._target = this._pickWanderTarget(icons, scratchers, minX, maxX);
+				this._target =
+					(scene && this._habit?.wander?.(scene)) ??
+					this._pickWanderTarget(icons, scratchers, minX, maxX);
 			}
 		}
 
@@ -675,15 +768,17 @@ export class Cat {
 		const rooted = isRooted(this.state);
 
 		// --- Steering ------------------------------------------------------
-		const speedScale = hunting
-			? 1
-			: interested
-				? 0.4 + 0.6 * attract
-				: play?.kind === "chase"
-					? play.lead
-						? 1
-						: FLEE_SPEED
-					: 0.55;
+		const speedScale = move
+			? move.speed
+			: hunting
+				? 1
+				: interested
+					? 0.4 + 0.6 * interest
+					: play?.kind === "chase"
+						? play.lead
+							? 1
+							: FLEE_SPEED
+						: traits.pace;
 		const maxSpeed = topSpeed * speedScale;
 		const delta = this._target - this.x;
 
@@ -709,7 +804,16 @@ export class Cat {
 
 		this.vx += (desiredVx - this.vx) * Math.min(1, dt * 9);
 		if (Math.abs(this.vx) < 2) this.vx = 0;
+		// A leap is timed to land with the pose, over anyone in the way.
+		if (leaping && this.state === State.POUNCE)
+			this.vx =
+				this.stateTime < LEAP_OFF || this.stateTime >= LEAP_LANDED
+					? 0
+					: (this._target - this.x) /
+						Math.max(dt, LEAP_LANDED - this.stateTime);
 		this.x = clamp(this.x + this.vx * dt, minX, maxX);
+		// Pushed against the end of the floor, a sleepy cat is not going anywhere.
+		if (sleepy && (this.x === minX || this.x === maxX)) this.vx = 0;
 
 		const speed = Math.abs(this.vx);
 		if (speed > 6) this.facing = Math.sign(this.vx);
@@ -723,6 +827,11 @@ export class Cat {
 			mouse.caught = true;
 			const dx = mouse.x - this.x;
 			if (Math.abs(dx) > 1) this.facing = Math.sign(dx);
+			this._setState(State.POUNCE);
+		}
+
+		if (leaping && !rooted) {
+			this._face(pointer.x);
 			this._setState(State.POUNCE);
 		}
 
@@ -805,13 +914,16 @@ export class Cat {
 			this._face(play.partner.x);
 		} else if (speed > 6) {
 			this._setState(speed > topSpeed * 0.5 ? State.RUN : State.WALK);
+		} else if (move?.pose) {
+			this._setState(move.pose);
+			if (move.face !== undefined) this._face(move.face);
 		} else if (interested && pointer.idleTime < 2.0) {
 			// Pointer is hovering right above: sit up and watch it.
 			this._setState(State.ALERT);
 		} else if (hunting) {
 			// Held up — another cat in the way — so sit up and track the mouse.
 			this._setState(State.ALERT);
-		} else if (sleepy && bedReached) {
+		} else if ((sleepy || nap) && bedReached) {
 			this._setState(State.SLEEP);
 		} else if (
 			this.state === State.ALERT ||

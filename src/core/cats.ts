@@ -16,6 +16,7 @@ import {
 	parseTail,
 } from "./coat.js";
 import { formatAccessory, parseAccessory } from "./looks.js";
+import { readTemperament, type Temperament } from "./temperament.js";
 
 /** Relative to the dock's icons, or an exact number of logical pixels. */
 export type CatSize = "small" | "normal" | "large" | number;
@@ -37,6 +38,8 @@ export interface CatRecord {
 	/** As `core/looks.ts` stores it, like "bell #c0392b", or "" for none. */
 	accessory: string;
 	size: CatSize;
+	/** How it behaves. */
+	temperament: Temperament;
 }
 
 export const MAX_CATS = 8;
@@ -60,6 +63,11 @@ export const LEGACY_CAT_KEYS = {
 } as const;
 
 const LEGACY_DEFAULT_COUNT = 3;
+
+/** The three cats of a new install, so that their habits can be noticed. */
+const STARTERS: readonly Temperament[] = ["playful", "lazy", "hunter"];
+/** Settings that say nothing about whether an older version was used. */
+const NEW_KEYS: readonly string[] = [CATS_KEY, "follow-pointer"];
 
 /**
  * Names for cats that come without one.
@@ -164,16 +172,21 @@ export function normalizeCats(raw: unknown): CatRecord[] {
 			accessory: cleanAccessory(cat.accessory),
 			size:
 				NAMED_SIZES.find((size) => size === cat.size) ?? exactSize(cat.size),
+			temperament: readTemperament(cat.temperament),
 		};
 	});
 }
 
 /**
- * The cats an older version's settings describe, looking just as they did.
+ * The cats an older version's settings describe, looking and acting just as
+ * they did. Without any older settings this is a new install, whose cats get a
+ * character each.
  *
  * Auto fur becomes the fur the cat was showing: its turn through all of them.
  * There is no chance in any of this, because the GNOME extension and its
  * settings window are separate programs and either may be the one to convert.
+ *
+ * @param src only what was stored or changed, never defaults filled in.
  */
 export function convertLegacyCats(src: Record<string, unknown>): CatRecord[] {
 	const list = (key: string): unknown[] => {
@@ -186,6 +199,7 @@ export function convertLegacyCats(src: Record<string, unknown>): CatRecord[] {
 			? Math.min(MAX_CATS, Math.max(1, Math.round(stored)))
 			: LEGACY_DEFAULT_COUNT;
 	const each = Array.from({ length: count }, (_, i) => i);
+	const isNew = Object.keys(src).every((key) => NEW_KEYS.includes(key));
 	const names = nameEveryCat(each.map((i) => list(LEGACY_CAT_KEYS.names)[i]));
 	return each.map((i) => {
 		const coat = cleanCoat(list(LEGACY_CAT_KEYS.coats)[i]);
@@ -200,6 +214,7 @@ export function convertLegacyCats(src: Record<string, unknown>): CatRecord[] {
 			tail: cleanTail(list(LEGACY_CAT_KEYS.tails)[i]),
 			accessory: cleanAccessory(list(LEGACY_CAT_KEYS.accessories)[i]),
 			size: exactSize(list(LEGACY_CAT_KEYS.sizes)[i]),
+			temperament: readTemperament(isNew && STARTERS[i]),
 		};
 	});
 }

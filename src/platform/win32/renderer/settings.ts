@@ -45,18 +45,17 @@ declare const cats: {
 
 /** Human wording for each key, in the order they should appear. */
 const LABELS: Record<string, { title: string; hint?: string }> = {
-	maxSpeed: { title: "Top speed", hint: "pixels per second" },
-	attraction: {
-		title: "Mouse attraction",
-		hint: "0 means they ignore the pointer entirely",
+	followPointer: {
+		title: "Cats follow the pointer",
+		hint: "each in its own way; off means they ignore it",
 	},
-	attractRadius: {
-		title: "Attraction radius",
-		hint: "how far above the bottom of the screen the pointer still interests them",
+	social: {
+		title: "Cats play together",
+		hint: "idle cats sometimes chase, play-fight or groom each other",
 	},
-	sleepAfter: {
-		title: "Nap after",
-		hint: "seconds of stillness; 0 means they never sleep",
+	nameTags: {
+		title: "Show names on hover",
+		hint: "hold the pointer over a cat to see its name",
 	},
 	fps: { title: "Animation frame rate" },
 	beds: {
@@ -71,14 +70,6 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 		title: "Food bowls",
 		hint: "hungry cats eat here; rub the pointer over an empty bowl to fill it",
 	},
-	hungerAfter: {
-		title: "Hungry after",
-		hint: "seconds after a meal before a cat is hungry again",
-	},
-	playFrequency: {
-		title: "Play frequency",
-		hint: "how often idle cats start a game: 1 is rarely, 10 is all the time",
-	},
 	mouseInterval: {
 		title: "Mouse visits",
 		hint: "roughly this many seconds apart; every cat joins the hunt. 0 means no mice",
@@ -90,10 +81,6 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 	wiggleIcons: {
 		title: "Shake the icon being clawed",
 		hint: "not available on Windows — the taskbar belongs to explorer.exe",
-	},
-	nameTags: {
-		title: "Show names on hover",
-		hint: "hold the pointer over a cat to see its name",
 	},
 	season: {
 		title: "Season",
@@ -108,10 +95,6 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 	newYearConfetti: {
 		title: "Confetti",
 		hint: "along the taskbar, no higher; stops while the cats sleep",
-	},
-	social: {
-		title: "Cats play together",
-		hint: "idle cats sometimes chase, play-fight or groom each other",
 	},
 };
 

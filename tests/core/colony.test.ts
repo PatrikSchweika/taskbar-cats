@@ -24,6 +24,7 @@ import {
 	makeSettings,
 	makeWorld,
 	shownPropFrame,
+	tune,
 	viewOf,
 	withRandom,
 } from "../support/core/harness.ts";
@@ -426,10 +427,10 @@ describe("Colony", () => {
 					const settings = makeSettings({
 						cats: list,
 						beds: 1,
-						sleepAfter: 1,
 						mouseInterval: 0,
 					});
 					colony.sync(settings, [], makeBounds());
+					tune(colony, { napAfter: 1 });
 					for (let t = 0; t < 20; t += 1 / 30)
 						colony.update(1 / 30, idle, settings);
 				};
@@ -569,9 +570,10 @@ describe("Colony", () => {
 
 		it("keeps them inside the roam range", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 0 });
+			const settings = makeSettings({ cats: makeCats(2) });
 			const world = makeWorld({ roam: { min: 400, max: 700 } });
 			colony.sync(settings, [], world);
+			tune(colony, { napAfter: Number.POSITIVE_INFINITY });
 
 			for (let t = 0; t < 20; t += 1 / 30) {
 				colony.update(1 / 30, world, settings);
@@ -584,12 +586,13 @@ describe("Colony", () => {
 
 		it("chases a pointer near the floor", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ cats: makeCats(1), sleepAfter: 0 });
+			const settings = makeSettings({ cats: makeCats(1) });
 			colony.sync(settings, [], makeBounds());
+			tune(colony, { napAfter: Number.POSITIVE_INFINITY });
 			colony.cats[0].x = 100;
 
 			const world = makeWorld({ pointer: { x: 1100, y: 880, idleTime: 0 } });
-			// Long enough to arrive: at the default speed and attraction a cat
+			// Long enough to arrive: at the default speed and interest a cat
 			// covers roughly 170px a second, so 1000px takes about six.
 			for (let t = 0; t < 10; t += 1 / 30)
 				colony.update(1 / 30, world, settings);
@@ -634,16 +637,15 @@ describe("Colony", () => {
 		it("lets the cats see each other", () => {
 			// neighbours has to be the live colony, or they stack on one pixel.
 			const colony = new Colony(fakeHost());
-			// attraction 0 so the pointer pulls nobody anywhere.
+			// No interest, so the pointer pulls nobody anywhere.
 			const settings = makeSettings({
 				cats: makeCats(2),
-				sleepAfter: 0,
-				attraction: 0,
 			});
 			const world = makeWorld();
 
 			withRandom([0.049], () => {
 				colony.sync(settings, [], makeBounds());
+				tune(colony, { napAfter: Number.POSITIVE_INFINITY, interest: 0 });
 
 				// Settle first, so both cats are heading for the *same* wander
 				// target. Without this they still drift apart — sync spreads
@@ -671,8 +673,6 @@ describe("Colony", () => {
 			const colony = new Colony(fakeHost());
 			const settings = makeSettings({
 				cats: makeCats(1),
-				attraction: 0,
-				sleepAfter: 0,
 			});
 			const icon = makeIcon(776);
 			const world = makeWorld({ icons: [icon] });
@@ -681,6 +681,7 @@ describe("Colony", () => {
 			// back to idling, so a longer run would look like it never started.
 			withRandom([0.0], () => {
 				colony.sync(settings, world.icons, makeBounds());
+				tune(colony, { interest: 0, napAfter: Number.POSITIVE_INFINITY });
 				colony.cats[0].x = 800;
 				for (let t = 0; t < 2; t += 1 / 30)
 					colony.update(1 / 30, world, settings);
@@ -712,28 +713,6 @@ describe("Colony", () => {
 			assert.equal(played(true), true, "never played with cats-play on");
 		});
 
-		it("starts games more often at a higher play frequency", () => {
-			const played = (playFrequency: number): boolean => {
-				const colony = new Colony(fakeHost());
-				const settings = makeSettings({ cats: makeCats(2), playFrequency });
-				let any = false;
-				// 0.005 per tick: a game at level 10 (0.4/s), never at 1 (0.04/s).
-				withRandom([0.005], () => {
-					colony.sync(settings, [], makeBounds());
-					colony.cats[0].x = 500;
-					colony.cats[1].x = 600;
-					for (let t = 0; t < 1; t += 1 / 30) {
-						colony.update(1 / 30, makeWorld(), settings);
-						any ||= colony.cats.some((cat) => cat.play !== null);
-					}
-				});
-				colony.destroy();
-				return any;
-			};
-			assert.equal(played(1), false, "played at the lowest frequency");
-			assert.equal(played(10), true, "never played at the highest");
-		});
-
 		it("does nothing at all with no cats", () => {
 			const colony = new Colony(fakeHost());
 			assert.doesNotThrow(() =>
@@ -759,48 +738,50 @@ describe("Colony", () => {
 			const colony = new Colony(fakeHost());
 			const settings = makeSettings({ cats: makeCats(2) });
 			colony.sync(settings, [], makeBounds());
-			assert.equal(colony.allAsleep(settings), false);
+			assert.equal(colony.allAsleep(), false);
 		});
 
 		it("is true once every cat is asleep", () => {
 			// This is what drops the tick to 4Hz.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 1 });
+			const settings = makeSettings({ cats: makeCats(2) });
 			colony.sync(settings, [], makeBounds());
+			tune(colony, { napAfter: 1 });
 			sleep(colony, settings);
 
 			assert.deepEqual(
 				colony.cats.map((c) => c.state),
 				[State.SLEEP, State.SLEEP],
 			);
-			assert.equal(colony.allAsleep(settings), true);
+			assert.equal(colony.allAsleep(), true);
 		});
 
 		it("is false when one cat is still up", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 1 });
+			const settings = makeSettings({ cats: makeCats(2) });
 			colony.sync(settings, [], makeBounds());
+			tune(colony, { napAfter: 1 });
 			sleep(colony, settings);
 			colony.cats[1].state = State.IDLE;
 
-			assert.equal(colony.allAsleep(settings), false);
+			assert.equal(colony.allAsleep(), false);
 		});
 
-		it("is false when sleeping is switched off", () => {
-			// sleepAfter 0 means they never nap, so the tick must stay awake.
+		it("is false while the pointer moves, whoever dozes", () => {
+			// A cat can nap on its own while its user works.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 1 });
+			const settings = makeSettings({ cats: makeCats(1) });
 			colony.sync(settings, [], makeBounds());
-			sleep(colony, settings);
-
-			assert.equal(colony.allAsleep(makeSettings({ sleepAfter: 0 })), false);
+			colony.update(1 / 30, makeWorld(), settings);
+			colony.cats[0].state = State.SLEEP;
+			assert.equal(colony.allAsleep(), false);
 		});
 
 		it("is false with no cats, however still the pointer is", () => {
 			// Otherwise a colony of nought would report itself asleep and park
 			// the tick at 4Hz forever.
 			const colony = new Colony(fakeHost());
-			assert.equal(colony.allAsleep(makeSettings({ sleepAfter: 1 })), false);
+			assert.equal(colony.allAsleep(), false);
 		});
 	});
 
@@ -993,13 +974,12 @@ describe("Colony", () => {
 			const settings = makeSettings({
 				cats: makeCats(1),
 				scratchers: 1,
-				attraction: 0,
-				sleepAfter: 0,
 			});
 			const world = makeWorld();
 			const frames = new Set<number>();
 			withRandom([0.0], () => {
 				colony.sync(settings, [], world);
+				tune(colony, { interest: 0, napAfter: Number.POSITIVE_INFINITY });
 				const [post] = colony.props;
 				colony.cats[0].x = post.x - 17;
 				for (let t = 0; t < 2; t += 1 / 30) {
@@ -1215,10 +1195,10 @@ describe("Colony", () => {
 				const settings = makeSettings({
 					cats: makeCats(1),
 					bowls: 1,
-					sleepAfter: 0,
 				});
 				const world = makeWorld();
 				colony.sync(settings, [], world);
+				tune(colony, { napAfter: Number.POSITIVE_INFINITY });
 				const [cat] = colony.cats;
 				const [bowl] = colony.bowls;
 				cat.hunger = 1;
@@ -1251,23 +1231,23 @@ describe("Colony", () => {
 			const settings = makeSettings({
 				cats: makeCats(1),
 				beds: 1,
-				sleepAfter: 1,
 			});
 			const world = makeWorld({
 				pointer: { x: -5000, y: -5000, idleTime: 60 },
 			});
 			colony.sync(settings, [], world);
+			tune(colony, { napAfter: 1 });
 			for (let t = 0; t < 12; t += 1 / 30)
 				colony.update(1 / 30, world, settings);
 			assert.equal(colony.cats[0].bed, colony.props[0]);
 			assert.equal(colony.cats[0].state, State.SLEEP);
-			assert.equal(colony.allAsleep(settings), true);
+			assert.equal(colony.allAsleep(), true);
 		});
 	});
 
 	describe("the mouse", () => {
 		const every10s = () =>
-			makeSettings({ cats: makeCats(1), mouseInterval: 10, sleepAfter: 0 });
+			makeSettings({ cats: makeCats(1), mouseInterval: 10 });
 
 		function tick(colony: Colony, settings = every10s(), seconds = 1) {
 			const world = makeWorld();
@@ -1386,25 +1366,21 @@ describe("Colony", () => {
 			const settings = makeSettings({
 				cats: makeCats(2),
 				mouseInterval: 10,
-				sleepAfter: 1,
 			});
 			const world = makeWorld({
 				pointer: { x: -5000, y: -5000, idleTime: 60 },
 			});
 			withRandom([0.5], () => {
 				colony.sync(settings, [], world);
+				tune(colony, { napAfter: 1 });
 				for (let t = 0; t < 8; t += 1 / 30)
 					colony.update(1 / 30, world, settings);
-				assert.equal(
-					colony.allAsleep(settings),
-					true,
-					"should be asleep first",
-				);
+				assert.equal(colony.allAsleep(), true, "should be asleep first");
 				for (let t = 0; t < 3; t += 1 / 30)
 					colony.update(1 / 30, world, settings);
 			});
 			assert.ok(colony.mouse, "no mouse");
-			assert.equal(colony.allAsleep(settings), false);
+			assert.equal(colony.allAsleep(), false);
 		});
 
 		it("is cleared by destroy, with the furniture", () => {
@@ -1508,14 +1484,14 @@ describe("Colony", () => {
 		const colony = new Colony(host);
 		const settings = makeSettings({
 			cats: makeCats(1, [{ name: "Miso" }]),
-			sleepAfter: 1,
 		});
 		colony.sync(settings, [], makeBounds());
+		tune(colony, { napAfter: 1 });
 		colony.cats[0].x = 400;
 		const parked = makeWorld({ pointer: { x: 400, y: 880, idleTime: 60 } });
 		for (let t = 0; t < 8; t += 1 / 30) colony.update(1 / 30, parked, settings);
 		assert.equal(colony.cats[0].hovered, false);
-		assert.equal(colony.allAsleep(settings), true);
+		assert.equal(colony.allAsleep(), true);
 		assert.equal(host.labels[0]?.visible ?? false, false);
 
 		// Moving the pointer again brings the tag back.
@@ -1531,7 +1507,6 @@ describe("petting", () => {
 		const colony = new Colony(fakeHost());
 		const settings = makeSettings({
 			cats: makeCats(1),
-			sleepAfter: 0,
 			bowls: 0,
 		});
 		const world = makeWorld();
@@ -1584,10 +1559,10 @@ describe("rubbing a bowl beside waiting cats", () => {
 			const settings = makeSettings({
 				cats: makeCats(count),
 				bowls: 1,
-				sleepAfter: 0,
 			});
 			const world = makeWorld();
 			colony.sync(settings, [], world);
+			tune(colony, { napAfter: Number.POSITIVE_INFINITY });
 			const [bowl] = colony.bowls;
 			assert.ok(bowl);
 			bowl.food = 0;
@@ -1717,14 +1692,14 @@ describe("Christmas", () => {
 		const [cat] = colony.cats;
 		assert.ok(cat);
 		let quietEarly = false;
-		for (let t = 0; t < 60 && !colony.allAsleep(settings); t += 0.1) {
+		for (let t = 0; t < 60 && !colony.allAsleep(); t += 0.1) {
 			tick(colony, settings, 0.1, 100);
 			const inTheAir = host.flakes.some((f) => !f.destroyed);
-			if (inTheAir && colony.allAsleep(settings)) quietEarly = true;
+			if (inTheAir && colony.allAsleep()) quietEarly = true;
 		}
 		assert.equal(cat.state, State.SLEEP);
 		assert.equal(quietEarly, false);
-		assert.equal(colony.allAsleep(settings), true);
+		assert.equal(colony.allAsleep(), true);
 		assert.ok(host.flakes.every((f) => f.destroyed));
 	});
 
@@ -1801,17 +1776,17 @@ describe("New Year", () => {
 	});
 
 	it("clears the air over sleeping cats, and only then goes quiet", () => {
-		const { host, colony, settings, tick, colours } = start({
+		const { host, colony, tick, colours } = start({
 			mouseInterval: 0,
 		});
 		tick(5);
 		let quietEarly = false;
-		for (let t = 0; t < 60 && !colony.allAsleep(settings); t += 0.1) {
+		for (let t = 0; t < 60 && !colony.allAsleep(); t += 0.1) {
 			tick(0.1, 100);
-			if (colours().size && colony.allAsleep(settings)) quietEarly = true;
+			if (colours().size && colony.allAsleep()) quietEarly = true;
 		}
 		assert.equal(quietEarly, false);
-		assert.equal(colony.allAsleep(settings), true);
+		assert.equal(colony.allAsleep(), true);
 		assert.ok(host.flakes.every((f) => f.destroyed));
 	});
 

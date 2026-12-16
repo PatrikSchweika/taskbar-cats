@@ -22,6 +22,7 @@ import {
 } from "../../core/hotkey.js";
 import { currentSeason, SEASON_NAMES, SEASONS } from "../../core/season.js";
 import { CatList } from "./catList.js";
+import { loadFollowPointer } from "./cats.js";
 import { loadManifest, SpritePreview } from "./preview.js";
 
 const seasonLabel = (choice: SeasonChoice): string => {
@@ -90,6 +91,7 @@ function switchRow(
 export default class TaskbarCatsPreferences extends ExtensionPreferences {
 	override fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
 		const settings = this.getSettings();
+		loadFollowPointer(settings);
 
 		const page = new Adw.PreferencesPage({
 			title: "Cats",
@@ -109,74 +111,24 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		// -- Behaviour ------------------------------------------------------
 		const behaviour = new Adw.PreferencesGroup({
 			title: "Behaviour",
-			description: "How the cats react to your pointer.",
+			description: "What the cats do, whatever their temperament.",
 		});
 		page.add(behaviour);
 		behaviour.add(
-			spinRow(
+			switchRow(
 				settings,
-				"mouse-attraction",
-				"Mouse attraction",
-				"How strongly cats chase the pointer. 0 means they ignore it.",
-				0,
-				100,
-				5,
+				"follow-pointer",
+				"Cats follow the pointer",
+				"Each in its own way. Off means they ignore it.",
 			),
 		);
 		behaviour.add(
-			spinRow(
+			switchRow(
 				settings,
-				"attract-radius",
-				"Attraction radius",
-				"How far above the bottom of the screen the pointer can be and still interest them.",
-				40,
-				1200,
-				20,
+				"cats-play",
+				"Cats play together",
+				"Idle cats sometimes chase, play-fight or groom each other.",
 			),
-		);
-		behaviour.add(
-			spinRow(
-				settings,
-				"max-speed",
-				"Top speed",
-				"Pixels per second at a full run.",
-				40,
-				600,
-				10,
-			),
-		);
-		behaviour.add(
-			spinRow(
-				settings,
-				"sleep-after",
-				"Nap after",
-				"Seconds of stillness before the cats curl up. 0 keeps them awake.",
-				0,
-				600,
-				5,
-			),
-		);
-		const play = switchRow(
-			settings,
-			"cats-play",
-			"Cats play together",
-			"Idle cats sometimes chase, play-fight or groom each other.",
-		);
-		const playFrequency = spinRow(
-			settings,
-			"play-frequency",
-			"Play frequency",
-			"How often idle cats start a game: 1 is rarely, 10 is all the time.",
-			1,
-			10,
-		);
-		behaviour.add(play);
-		behaviour.add(playFrequency);
-		settings.bind(
-			"cats-play",
-			playFrequency,
-			"sensitive",
-			Gio.SettingsBindFlags.GET | Gio.SettingsBindFlags.NO_SENSITIVITY,
 		);
 		behaviour.add(
 			switchRow(
@@ -275,21 +227,6 @@ export default class TaskbarCatsPreferences extends ExtensionPreferences {
 		toys.add(
 			this._positionsRow(settings, "bowl-count", "bowl-positions", "Bowl"),
 		);
-		const hungerAfter = spinRow(
-			settings,
-			"hunger-after",
-			"Hungry after",
-			"Seconds after a meal before a cat is hungry again.",
-			60,
-			14400,
-			60,
-		);
-		const syncHunger = (): void => {
-			hungerAfter.sensitive = settings.get_int("bowl-count") > 0;
-		};
-		syncHunger();
-		settings.connect("changed::bowl-count", syncHunger);
-		toys.add(hungerAfter);
 		toys.add(
 			spinRow(
 				settings,

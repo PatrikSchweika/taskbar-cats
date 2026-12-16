@@ -15,19 +15,14 @@ describe("groupOf", () => {
 				.filter((name) => !seasonal.has(name) && groupOf(name) === group)
 				.sort();
 		assert.deepEqual(inGroup("Behaviour"), [
-			"attractRadius",
-			"attraction",
-			"maxSpeed",
+			"followPointer",
 			"nameTags",
-			"playFrequency",
-			"sleepAfter",
 			"social",
 		]);
 		assert.deepEqual(inGroup("Mischief"), ["scratchIcons", "wiggleIcons"]);
 		assert.deepEqual(inGroup("Furniture and toys"), [
 			"beds",
 			"bowls",
-			"hungerAfter",
 			"mouseInterval",
 			"scratchers",
 		]);

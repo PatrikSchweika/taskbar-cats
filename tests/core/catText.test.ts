@@ -20,23 +20,34 @@ const cat: CatRecord = {
 	tail: "",
 	accessory: "",
 	size: "normal",
+	temperament: "easygoing",
 };
 
 describe("catText", () => {
 	it("describes a cat in one line", () => {
 		const d = (over: Partial<CatRecord>) => describeCat({ ...cat, ...over });
-		assert.equal(d({ fur: "grey-tabby" }), "Grey tabby");
+		assert.equal(d({ fur: "grey-tabby" }), "Easygoing grey tabby");
 		assert.equal(
-			d({ fur: "calico", tail: "fluffy", accessory: "bell #c0392b" }),
-			"Calico, fluffy tail, bell",
+			d({
+				temperament: "lazy",
+				fur: "calico",
+				tail: "fluffy",
+				accessory: "bell #c0392b",
+			}),
+			"Lazy calico, fluffy tail, bell",
 		);
 		assert.equal(
-			d({ fur: "grey-tabby", tail: "bobtail" }),
-			"Grey tabby, bobtail",
+			d({ temperament: "hunter", fur: "grey-tabby", tail: "bobtail" }),
+			"Hunter, grey tabby, bobtail",
 		);
 		assert.equal(
-			d({ fur: "custom", coat: COAT, accessory: "bow #c0392b" }),
-			"Own colours, bow tie",
+			d({
+				temperament: "lazy",
+				fur: "custom",
+				coat: COAT,
+				accessory: "bow #c0392b",
+			}),
+			"Lazy, own colours, bow tie",
 		);
 	});
 	it("has a label for every fur, tail, accessory and pattern", () => {

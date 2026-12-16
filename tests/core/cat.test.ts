@@ -16,6 +16,7 @@ import {
 } from "../../src/core/cat.ts";
 import type { Prop } from "../../src/core/props.ts";
 import type { GameKind } from "../../src/core/social.ts";
+import type { Traits } from "../../src/core/temperament.ts";
 import {
 	DEFAULT_CFG,
 	FakeCatView,
@@ -24,6 +25,7 @@ import {
 	makeIcon,
 	makeMouse,
 	makeProp,
+	makeTraits,
 	run,
 	shownAnimation,
 	viewOf,
@@ -35,11 +37,17 @@ import {
  * the cat's logical size.
  */
 function makeCat(
-	over: { size?: number; x?: number; index?: number; scale?: number } = {},
+	over: {
+		size?: number;
+		x?: number;
+		index?: number;
+		scale?: number;
+		traits?: Partial<Traits>;
+	} = {},
 ): Cat {
 	const view = new FakeCatView();
 	view.scale = over.scale ?? 1;
-	return new Cat({
+	const cat = new Cat({
 		view,
 		sprites: fakeSprites(),
 		look: "tabby-orange",
@@ -49,6 +57,8 @@ function makeCat(
 		x: over.x ?? 800,
 		index: over.index ?? 0,
 	});
+	cat.traits = makeTraits(over.traits);
+	return cat;
 }
 
 describe("Cat", () => {
@@ -126,9 +136,11 @@ describe("Cat", () => {
 			// to it, only biased towards it.
 			const ctx = makeContext({
 				icons: [makeIcon(776)],
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
 			});
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 800,
+			});
 			let min = cat.x;
 			let max = cat.x;
 			for (let t = 0; t < 900; t += 1 / 30) {
@@ -144,9 +156,11 @@ describe("Cat", () => {
 			const nearIcons = (icons: ReturnType<typeof makeIcon>[]): number => {
 				const ctx = makeContext({
 					icons,
-					cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
 				});
-				const cat = makeCat({ x: 800 });
+				const cat = makeCat({
+					traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+					x: 800,
+				});
 				let near = 0;
 				let total = 0;
 				for (let t = 0; t < 900; t += 1 / 30) {
@@ -179,10 +193,9 @@ describe("Cat", () => {
 		it("is ignored when attraction is zero", () => {
 			const ctx = makeContext({
 				pointer: { x: 300, y: 880, idleTime: 0 },
-				cfg: { ...DEFAULT_CFG, attraction: 0 },
 				icons: [makeIcon(1200)],
 			});
-			const cat = makeCat({ x: 1200 });
+			const cat = makeCat({ traits: { interest: 0 }, x: 1200 });
 			withRandom([0.1, 0.5], () => run([cat], ctx, 8));
 			assert.ok(Math.abs(cat.x - 300) > 200, `chased anyway to ${cat.x}`);
 		});
@@ -238,10 +251,9 @@ describe("Cat", () => {
 	describe("resting", () => {
 		it("naps once the pointer has been still long enough", () => {
 			const ctx = makeContext({
-				cfg: { ...DEFAULT_CFG, sleepAfter: 2 },
 				pointer: { x: -5000, y: -5000, idleTime: 5 },
 			});
-			const cat = makeCat();
+			const cat = makeCat({ traits: { napAfter: 2 } });
 			run([cat], ctx, 4);
 			assert.equal(cat.state, State.SLEEP);
 			assert.equal(shownAnimation(cat), "sleep");
@@ -249,10 +261,9 @@ describe("Cat", () => {
 
 		it("wakes when the pointer comes back", () => {
 			const ctx = makeContext({
-				cfg: { ...DEFAULT_CFG, sleepAfter: 2 },
 				pointer: { x: -5000, y: -5000, idleTime: 5 },
 			});
-			const cat = makeCat();
+			const cat = makeCat({ traits: { napAfter: 2 } });
 			run([cat], ctx, 4);
 			assert.equal(cat.state, State.SLEEP);
 
@@ -263,10 +274,9 @@ describe("Cat", () => {
 
 		it("never sleeps when the nap timer is disabled", () => {
 			const ctx = makeContext({
-				cfg: { ...DEFAULT_CFG, sleepAfter: 0 },
 				pointer: { x: -5000, y: -5000, idleTime: 9999 },
 			});
-			const cat = makeCat();
+			const cat = makeCat({ traits: { napAfter: Number.POSITIVE_INFINITY } });
 			run([cat], ctx, 20);
 			assert.notEqual(cat.state, State.SLEEP);
 		});
@@ -274,12 +284,13 @@ describe("Cat", () => {
 		it("gets up again after sitting", () => {
 			// Regression: SIT had no timeout, so a cat that sat down stayed sat
 			// for the rest of the session.
-			const ctx = makeContext({
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
-			});
+			const ctx = makeContext({});
 			// x = minX, so the 0.0 wander target is exactly underfoot: the cat
 			// never needs to walk, and only the sit timer can end the sit.
-			const cat = makeCat({ x: 24 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 24,
+			});
 			withRandom([0.0], () => {
 				run([cat], ctx, 2);
 				assert.equal(cat.state, State.SIT, "should have sat");
@@ -300,9 +311,11 @@ describe("Cat", () => {
 			const icon = makeIcon(776);
 			const ctx = makeContext({
 				icons: [icon],
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
 			});
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 800,
+			});
 			withRandom([0.0], () => run([cat], ctx, 2));
 
 			assert.equal(cat.state, State.SCRATCH);
@@ -313,14 +326,12 @@ describe("Cat", () => {
 		it("does not claw when the setting is off", () => {
 			const ctx = makeContext({
 				icons: [makeIcon(776)],
-				cfg: {
-					...DEFAULT_CFG,
-					attraction: 0,
-					sleepAfter: 0,
-					scratchIcons: false,
-				},
+				cfg: { ...DEFAULT_CFG, scratchIcons: false },
 			});
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 800,
+			});
 			withRandom([0.0], () => run([cat], ctx, 3));
 			assert.notEqual(cat.state, State.SCRATCH);
 		});
@@ -328,9 +339,11 @@ describe("Cat", () => {
 		it("does not claw thin air", () => {
 			const ctx = makeContext({
 				icons: [makeIcon(100)],
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
 			});
-			const cat = makeCat({ x: 1400 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 1400,
+			});
 			// keep it still: target itself
 			withRandom([0.0], () => run([cat], ctx, 1));
 			assert.notEqual(cat.state, State.SCRATCH);
@@ -339,9 +352,11 @@ describe("Cat", () => {
 		it("stops after the swipe and does not immediately restart", () => {
 			const ctx = makeContext({
 				icons: [makeIcon(776)],
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
 			});
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 800,
+			});
 			withRandom([0.0], () => {
 				run([cat], ctx, 2);
 				assert.equal(cat.state, State.SCRATCH);
@@ -359,9 +374,11 @@ describe("Cat", () => {
 			const icon = makeIcon(776);
 			const ctx = makeContext({
 				icons: [icon],
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
 			});
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 800,
+			});
 			withRandom([0.0], () => run([cat], ctx, 2));
 			assert.equal(cat.state, State.SCRATCH);
 
@@ -387,10 +404,11 @@ describe("Cat", () => {
 		});
 
 		it("uses both gaits", () => {
-			const ctx = makeContext({
-				cfg: { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 },
+			const ctx = makeContext({});
+			const cat = makeCat({
+				traits: { interest: 0, napAfter: Number.POSITIVE_INFINITY },
+				x: 800,
 			});
-			const cat = makeCat({ x: 800 });
 			const seen = new Set<string>();
 			for (let t = 0; t < 120; t += 1 / 30) {
 				cat.update(1 / 30, ctx);
@@ -431,14 +449,13 @@ describe("Cat", () => {
 			// is asleep. Before, the two collided and the sleeper was shoved
 			// along in front of the walker for the rest of the trip.
 			const walker = makeCat({ x: 400, index: 0 });
-			const sleeper = makeCat({ x: 800, index: 1 });
+			const sleeper = makeCat({ traits: { napAfter: 1 }, x: 800, index: 1 });
 			const cats = [walker, sleeper];
 			const forWalker = makeContext({
 				pointer: { x: 1200, y: 880, idleTime: 0 },
 				neighbours: cats,
 			});
 			const forSleeper = makeContext({
-				cfg: { ...DEFAULT_CFG, sleepAfter: 1 },
 				pointer: { x: -5000, y: -5000, idleTime: 60 },
 				neighbours: cats,
 			});
@@ -493,11 +510,18 @@ describe("Cat", () => {
 			const mouse = makeMouse(1500, 1);
 			const ctx = makeContext({
 				mouse,
-				cfg: { ...DEFAULT_CFG, sleepAfter: 0 },
 			});
 			const cats = [
-				makeCat({ x: 700, index: 0 }),
-				makeCat({ x: 760, index: 1 }),
+				makeCat({
+					traits: { napAfter: Number.POSITIVE_INFINITY },
+					x: 700,
+					index: 0,
+				}),
+				makeCat({
+					traits: { napAfter: Number.POSITIVE_INFINITY },
+					x: 760,
+					index: 1,
+				}),
 			];
 			ctx.neighbours = cats;
 			let closest = Number.POSITIVE_INFINITY;
@@ -511,15 +535,15 @@ describe("Cat", () => {
 
 	describe("beds", () => {
 		/** Pointer long gone: a cat with a nap timer of 2s is sleepy at once. */
+		const DROWSY = { napAfter: 2 };
 		const drowsy = () => ({
-			cfg: { ...DEFAULT_CFG, sleepAfter: 2 },
 			pointer: { x: -5000, y: -5000, idleTime: 5 },
 		});
 
 		it("walks to a free bed and curls up in it, lifted onto the cushion", () => {
 			const bed = makeProp("bed", 400);
 			const ctx = makeContext({ ...drowsy(), beds: [bed] });
-			const cat = makeCat({ x: 800, size: 48 });
+			const cat = makeCat({ traits: DROWSY, x: 800, size: 48 });
 			run([cat], ctx, 12);
 
 			assert.equal(cat.state, State.SLEEP);
@@ -537,7 +561,7 @@ describe("Cat", () => {
 			// frame before setting off.
 			const bed = makeProp("bed", 400);
 			const ctx = makeContext({ ...drowsy(), beds: [bed] });
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({ traits: DROWSY, x: 800 });
 			for (let t = 0; t < 12; t += 1 / 30) {
 				cat.update(1 / 30, ctx);
 				if (cat.state === State.SLEEP)
@@ -550,8 +574,8 @@ describe("Cat", () => {
 			const bed = makeProp("bed", 400);
 			const ctx = makeContext({ ...drowsy(), beds: [bed] });
 			const cats = [
-				makeCat({ x: 500, index: 0 }),
-				makeCat({ x: 900, index: 1 }),
+				makeCat({ traits: DROWSY, x: 500, index: 0 }),
+				makeCat({ traits: DROWSY, x: 900, index: 1 }),
 			];
 			ctx.neighbours = cats;
 			run(cats, ctx, 12);
@@ -573,7 +597,7 @@ describe("Cat", () => {
 			const near = makeProp("bed", 700);
 			const far = makeProp("bed", 100);
 			const ctx = makeContext({ ...drowsy(), beds: [far, near] });
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({ traits: DROWSY, x: 800 });
 			run([cat], ctx, 6);
 			assert.equal(cat.bed, near);
 		});
@@ -581,7 +605,7 @@ describe("Cat", () => {
 		it("gives the bed back when it wakes", () => {
 			const bed = makeProp("bed", 400);
 			const ctx = makeContext({ ...drowsy(), beds: [bed] });
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({ traits: DROWSY, x: 800 });
 			run([cat], ctx, 12);
 			assert.equal(bed.occupant, cat);
 
@@ -596,7 +620,7 @@ describe("Cat", () => {
 		it("lets go of a bed the settings removed", () => {
 			const bed = makeProp("bed", 400);
 			const ctx = makeContext({ ...drowsy(), beds: [bed] });
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({ traits: DROWSY, x: 800 });
 			run([cat], ctx, 12);
 			assert.equal(cat.bed, bed);
 
@@ -610,7 +634,7 @@ describe("Cat", () => {
 		it("frees its bed when destroyed", () => {
 			const bed = makeProp("bed", 400);
 			const ctx = makeContext({ ...drowsy(), beds: [bed] });
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({ traits: DROWSY, x: 800 });
 			run([cat], ctx, 12);
 			cat.destroy();
 			assert.equal(bed.occupant, null);
@@ -618,13 +642,13 @@ describe("Cat", () => {
 	});
 
 	describe("scratching posts", () => {
-		const settled = { ...DEFAULT_CFG, attraction: 0, sleepAfter: 0 };
+		const SETTLED = { interest: 0, napAfter: Number.POSITIVE_INFINITY };
 
 		it("claws a post it is standing beside", () => {
 			const post = makeProp("scratcher", 800);
-			const ctx = makeContext({ scratchers: [post], cfg: settled });
+			const ctx = makeContext({ scratchers: [post] });
 			// Beside it, not on it: the stance the wander target aims for.
-			const cat = makeCat({ x: 800 - 17 });
+			const cat = makeCat({ traits: SETTLED, x: 800 - 17 });
 			withRandom([0.0], () => run([cat], ctx, 2));
 
 			assert.equal(cat.state, State.SCRATCH);
@@ -639,9 +663,9 @@ describe("Cat", () => {
 			const post = makeProp("scratcher", 800);
 			const ctx = makeContext({
 				scratchers: [post],
-				cfg: { ...settled, scratchIcons: false },
+				cfg: { ...DEFAULT_CFG, scratchIcons: false },
 			});
-			const cat = makeCat({ x: 800 + 17 });
+			const cat = makeCat({ traits: SETTLED, x: 800 + 17 });
 			withRandom([0.0], () => run([cat], ctx, 2));
 			assert.equal(cat.scratchingProp, post);
 			assert.equal(cat.facing, -1);
@@ -650,17 +674,16 @@ describe("Cat", () => {
 		it("does not claw a post it is nowhere near", () => {
 			const ctx = makeContext({
 				scratchers: [makeProp("scratcher", 100)],
-				cfg: settled,
 			});
-			const cat = makeCat({ x: 1400 });
+			const cat = makeCat({ traits: SETTLED, x: 1400 });
 			withRandom([0.0], () => run([cat], ctx, 1));
 			assert.notEqual(cat.state, State.SCRATCH);
 		});
 
 		it("stops after the swipe and lets go of the post", () => {
 			const post = makeProp("scratcher", 800);
-			const ctx = makeContext({ scratchers: [post], cfg: settled });
-			const cat = makeCat({ x: 783 });
+			const ctx = makeContext({ scratchers: [post] });
+			const cat = makeCat({ traits: SETTLED, x: 783 });
 			withRandom([0.0], () => {
 				run([cat], ctx, 2);
 				assert.equal(cat.state, State.SCRATCH);
@@ -672,8 +695,8 @@ describe("Cat", () => {
 
 		it("abandons a post the settings removed", () => {
 			const post = makeProp("scratcher", 800);
-			const ctx = makeContext({ scratchers: [post], cfg: settled });
-			const cat = makeCat({ x: 783 });
+			const ctx = makeContext({ scratchers: [post] });
+			const cat = makeCat({ traits: SETTLED, x: 783 });
 			withRandom([0.0], () => run([cat], ctx, 2));
 			assert.equal(cat.state, State.SCRATCH);
 
@@ -684,8 +707,8 @@ describe("Cat", () => {
 
 		it("wanders over to a post the way it does to an icon", () => {
 			const post = makeProp("scratcher", 300);
-			const ctx = makeContext({ scratchers: [post], cfg: settled });
-			const cat = makeCat({ x: 1200 });
+			const ctx = makeContext({ scratchers: [post] });
+			const cat = makeCat({ traits: SETTLED, x: 1200 });
 			let closest = Number.POSITIVE_INFINITY;
 			for (let t = 0; t < 120; t += 1 / 30) {
 				cat.update(1 / 30, ctx);
@@ -700,9 +723,11 @@ describe("Cat", () => {
 			const mouse = makeMouse(300, 1);
 			const ctx = makeContext({
 				mouse,
-				cfg: { ...DEFAULT_CFG, sleepAfter: 0 },
 			});
-			const cat = makeCat({ x: 1200 });
+			const cat = makeCat({
+				traits: { napAfter: Number.POSITIVE_INFINITY },
+				x: 1200,
+			});
 
 			let ran = false;
 			let caughtAt = Number.NaN;
@@ -735,10 +760,9 @@ describe("Cat", () => {
 
 		it("wakes up for a mouse", () => {
 			const ctx = makeContext({
-				cfg: { ...DEFAULT_CFG, sleepAfter: 2 },
 				pointer: { x: -5000, y: -5000, idleTime: 5 },
 			});
-			const cat = makeCat({ x: 800 });
+			const cat = makeCat({ traits: { napAfter: 2 }, x: 800 });
 			run([cat], ctx, 4);
 			assert.equal(cat.state, State.SLEEP);
 
@@ -753,10 +777,11 @@ describe("Cat", () => {
 			mouse.caught = true;
 			// 0.9 gives the cat a long first wander timer, so any movement in
 			// the window below would be the hunt.
-			const cat = withRandom([0.9], () => makeCat({ x: 900 }));
+			const cat = withRandom([0.9], () =>
+				makeCat({ traits: { napAfter: Number.POSITIVE_INFINITY }, x: 900 }),
+			);
 			const ctx = makeContext({
 				mouse,
-				cfg: { ...DEFAULT_CFG, sleepAfter: 0 },
 			});
 			run([cat], ctx, 0.3);
 			assert.ok(Math.abs(cat.x - 900) < 1, `set off after it, at ${cat.x}`);
@@ -780,7 +805,7 @@ describe("Cat", () => {
 	describe("hunger", () => {
 		const DT = 1 / 30;
 		/** Hungry after a minute, never sleepy unless a test says so. */
-		const peckish = () => ({ ...DEFAULT_CFG, hungerAfter: 60 });
+		const PECKISH = { hungerAfter: 60 };
 		/** Where a cat of `size` coming from `from` stands to eat from `bowl`. */
 		const stance = (bowl: Prop, from: number, size = 48) =>
 			bowl.x + Math.sign(from - bowl.x) * BOWL_STANCE * size;
@@ -808,9 +833,9 @@ describe("Cat", () => {
 		});
 
 		it("does not get hungry without bowls", () => {
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 0;
-			const ctx = makeContext({ cfg: peckish(), bowls: [] });
+			const ctx = makeContext({ bowls: [] });
 			run([cat], ctx, 120);
 			assert.equal(cat.hunger, 0);
 			assert.equal(cat.hungry, false);
@@ -819,9 +844,9 @@ describe("Cat", () => {
 		it("grows hungry over hungerAfter seconds", () => {
 			const empty = makeProp("bowl", 1500);
 			empty.food = 0;
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 0;
-			const ctx = makeContext({ cfg: peckish(), bowls: [empty] });
+			const ctx = makeContext({ bowls: [empty] });
 			for (let i = 0; i < 30 / DT; i++) cat.update(DT, ctx);
 			assert.ok(Math.abs(cat.hunger - 0.5) <= 0.02, `hunger ${cat.hunger}`);
 		});
@@ -836,9 +861,9 @@ describe("Cat", () => {
 
 		it("walks to a bowl with food, eats for 4 s, and takes one portion", () => {
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 
 			assert.ok(
 				until([cat], ctx, 10, () => cat.state === State.EAT),
@@ -862,9 +887,9 @@ describe("Cat", () => {
 
 		it("eats for the whole 4 s before taking the portion", () => {
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			until([cat], ctx, 10, () => cat.state === State.EAT);
 			run([cat], ctx, EAT_SECONDS - 0.2);
 			assert.equal(cat.state, State.EAT);
@@ -873,10 +898,9 @@ describe("Cat", () => {
 
 		it("eats before napping", () => {
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
 			const ctx = makeContext({
-				cfg: peckish(),
 				bowls: [bowl],
 				pointer: { x: -5000, y: -5000, idleTime: 999 },
 			});
@@ -896,12 +920,11 @@ describe("Cat", () => {
 		it("only one cat eats from a bowl at a time", () => {
 			const bowl = makeProp("bowl", 700);
 			const cats = [
-				makeCat({ x: 400, index: 0 }),
-				makeCat({ x: 1000, index: 1 }),
+				makeCat({ traits: PECKISH, x: 400, index: 0 }),
+				makeCat({ traits: PECKISH, x: 1000, index: 1 }),
 			];
 			for (const cat of cats) cat.hunger = 1;
 			const ctx = makeContext({
-				cfg: peckish(),
 				bowls: [bowl],
 				neighbours: cats,
 			});
@@ -921,9 +944,9 @@ describe("Cat", () => {
 		it("asks beside an empty bowl for 8 s, then leaves it alone for 60 s", () => {
 			const bowl = makeProp("bowl", 700);
 			bowl.food = 0;
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			const at = stance(bowl, 400, cat.size);
 
 			assert.ok(
@@ -959,9 +982,9 @@ describe("Cat", () => {
 		it("asks again once the cooldown runs out", () => {
 			const bowl = makeProp("bowl", 700);
 			bowl.food = 0;
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			until([cat], ctx, 10, () => cat.state === State.ALERT);
 			run([cat], ctx, ASK_SECONDS + 0.2);
 			assert.notEqual(cat.state, State.ALERT);
@@ -975,9 +998,9 @@ describe("Cat", () => {
 		it("eats from a bowl filled while it was asking", () => {
 			const bowl = makeProp("bowl", 700);
 			bowl.food = 0;
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			until([cat], ctx, 10, () => cat.state === State.ALERT);
 			bowl.refill();
 			assert.ok(
@@ -988,9 +1011,9 @@ describe("Cat", () => {
 
 		it("drops a meal for a mouse without using the food", () => {
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			assert.ok(until([cat], ctx, 10, () => cat.state === State.EAT));
 
 			ctx.mouse = makeMouse(100, 1);
@@ -1004,9 +1027,9 @@ describe("Cat", () => {
 
 		it("abandons a meal when its bowl is removed", () => {
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			assert.ok(until([cat], ctx, 10, () => cat.state === State.EAT));
 
 			// The colony destroys the bowl and hands out a list without it.
@@ -1025,9 +1048,9 @@ describe("Cat", () => {
 			// The colony rebuilds every prop when any prop count changes, so a
 			// bowl can be swapped for a new one somewhere else mid-meal.
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			assert.ok(until([cat], ctx, 10, () => cat.state === State.EAT));
 
 			const other = makeProp("bowl", 1300);
@@ -1054,9 +1077,9 @@ describe("Cat", () => {
 		it("keeps asking through a jostle, and still gives up after 8 s", () => {
 			const bowl = makeProp("bowl", 700);
 			bowl.food = 0;
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			assert.ok(until([cat], ctx, 10, () => cat.state === State.ALERT));
 
 			// A neighbour bumps it every second; a bump is not a fresh start.
@@ -1082,11 +1105,10 @@ describe("Cat", () => {
 			it(`${name}: a cat eats where it stands while the others pass it`, () => {
 				const bowl = makeProp("bowl", 700);
 				const cats = [200, 300, 400].map((x, index) =>
-					makeCat({ x, index, size, scale }),
+					makeCat({ traits: PECKISH, x, index, size, scale }),
 				);
 				for (const cat of cats) cat.hunger = 1;
 				const ctx = makeContext({
-					cfg: peckish(),
 					bowls: [bowl],
 					neighbours: cats,
 				});
@@ -1124,12 +1146,11 @@ describe("Cat", () => {
 				const bowl = makeProp("bowl", 700);
 				bowl.food = food;
 				const cats = [
-					makeCat({ x: 300, index: 0, size, scale }),
-					makeCat({ x: 400, index: 1, size, scale }),
+					makeCat({ traits: PECKISH, x: 300, index: 0, size, scale }),
+					makeCat({ traits: PECKISH, x: 400, index: 1, size, scale }),
 				];
 				for (const cat of cats) cat.hunger = 1;
 				const ctx = makeContext({
-					cfg: peckish(),
 					bowls: [bowl],
 					neighbours: cats,
 				});
@@ -1169,9 +1190,9 @@ describe("Cat", () => {
 
 		it("frees its bowl when destroyed", () => {
 			const bowl = makeProp("bowl", 700);
-			const cat = makeCat({ x: 400 });
+			const cat = makeCat({ traits: PECKISH, x: 400 });
 			cat.hunger = 1;
-			const ctx = makeContext({ cfg: peckish(), bowls: [bowl] });
+			const ctx = makeContext({ bowls: [bowl] });
 			assert.ok(until([cat], ctx, 10, () => cat.state === State.EAT));
 			cat.destroy();
 			assert.equal(bowl.eater, null);
@@ -1205,7 +1226,7 @@ describe("Cat", () => {
 			run([lead, other], ctx, 0.5);
 			assert.ok(other.vx > 0, "runs away from the chaser");
 			assert.ok(
-				other.vx <= DEFAULT_CFG.maxSpeed * FLEE_SPEED + 0.001,
+				other.vx <= makeTraits().topSpeed * FLEE_SPEED + 0.001,
 				`flees at ${other.vx}`,
 			);
 		});
@@ -1255,7 +1276,6 @@ describe("Cat", () => {
 			const [lead, other] = pair("groom", 400, 500);
 			const ctx = makeContext({
 				neighbours: [lead, other],
-				cfg: { ...DEFAULT_CFG, sleepAfter: 0 },
 			});
 			run([lead, other], ctx, 3);
 			for (let t = 0; t < 10; t += 1 / 30) {
@@ -1305,8 +1325,10 @@ describe("Cat", () => {
 
 		it("counts a cat wandering at a run as free", () => {
 			// Wandering runs at 0.55 of top speed, which shows as RUN.
-			const cat = withRandom([0.9], () => makeCat({ x: 200 }));
-			const ctx = makeContext({ cfg: { ...DEFAULT_CFG, sleepAfter: 0 } });
+			const cat = withRandom([0.9], () =>
+				makeCat({ traits: { napAfter: Number.POSITIVE_INFINITY }, x: 200 }),
+			);
+			const ctx = makeContext();
 			run([cat], ctx, 0.1);
 			cat.play = null;
 			let ran = false;
@@ -1433,10 +1455,9 @@ describe("hover", () => {
 
 	it("holds still instead of heading to its bowl", () => {
 		const bowl = makeProp("bowl", 700);
-		const cat = makeCat({ x: 400 });
+		const cat = makeCat({ traits: { hungerAfter: 60 }, x: 400 });
 		cat.hunger = 1;
 		const ctx = makeContext({
-			cfg: { ...DEFAULT_CFG, hungerAfter: 60 },
 			bowls: [bowl],
 			pointer: { x: -5000, y: -5000, idleTime: 0 },
 		});
@@ -1510,10 +1531,9 @@ describe("petting", () => {
 
 	it("wakes and purrs when a sleeping cat is petted", () => {
 		const ctx = makeContext({
-			cfg: { ...DEFAULT_CFG, sleepAfter: 2 },
 			pointer: { x: -5000, y: -5000, idleTime: 999 },
 		});
-		const cat = makeCat();
+		const cat = makeCat({ traits: { napAfter: 2 } });
 		run([cat], ctx, 4);
 		assert.equal(cat.state, State.SLEEP);
 		for (let t = 0; t < 0.5; t += 1 / 30) {

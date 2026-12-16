@@ -17,6 +17,7 @@ import {
 	normalizePositions,
 	normalizeSettings,
 	POSITION_SETTINGS,
+	REPLACED_KEYS,
 	toStorage,
 } from "../../src/core/config.ts";
 
@@ -125,6 +126,13 @@ describe("settings", () => {
 			assert.equal(schema.get(LEGACY_CAT_KEYS.count)?.default, "3");
 		});
 
+		it("keeps every key the temperaments replaced", () => {
+			// An update puts a new schema under code that runs until the next
+			// login, and asking GSettings for a missing key aborts the shell.
+			assert.equal(REPLACED_KEYS.length, 6);
+			for (const key of REPLACED_KEYS) assert.ok(schema.has(key), key);
+		});
+
 		it(`${HOTKEY_KEY} is a string list defaulting to ${DEFAULT_HOTKEY}`, () => {
 			const key = schema.get(HOTKEY_KEY);
 			assert.ok(key, `${HOTKEY_KEY} is missing from the schema`);
@@ -151,6 +159,7 @@ describe("settings", () => {
 				ARRANGE_KEY,
 				CATS_KEY,
 				...Object.values(LEGACY_CAT_KEYS),
+				...REPLACED_KEYS,
 				HOTKEY_KEY,
 				...Object.values(INT_SETTINGS).map((s) => s.key),
 				...Object.values(BOOL_SETTINGS).map((s) => s.key),
@@ -173,19 +182,18 @@ describe("settings", () => {
 		});
 
 		it("clamps numbers into range instead of trusting the file", () => {
-			// The Windows config is hand-editable, and a 10000px/s cat would
-			// leave the screen entirely.
-			const s = normalizeSettings({ "max-speed": 99999, "bed-count": -1 });
-			assert.equal(s.maxSpeed, INT_SETTINGS.maxSpeed.max);
+			// The Windows config is hand-editable.
+			const s = normalizeSettings({ "animation-fps": 999, "bed-count": -1 });
+			assert.equal(s.fps, INT_SETTINGS.fps.max);
 			assert.equal(s.beds, INT_SETTINGS.beds.min);
 		});
 
 		it("falls back on the wrong type rather than passing NaN through", () => {
 			const s = normalizeSettings({
-				"max-speed": "fast",
+				"animation-fps": "fast",
 				"scratch-icons": "yes",
 			});
-			assert.equal(s.maxSpeed, INT_SETTINGS.maxSpeed.default);
+			assert.equal(s.fps, INT_SETTINGS.fps.default);
 			assert.equal(s.scratchIcons, BOOL_SETTINGS.scratchIcons.default);
 		});
 
@@ -342,29 +350,39 @@ describe("cats-play", () => {
 	});
 });
 
-describe("play-frequency", () => {
-	it("defaults to the middle of its range", () => {
-		assert.equal(defaultSettings().playFrequency, 5);
-		assert.deepEqual(
-			[INT_SETTINGS.playFrequency.min, INT_SETTINGS.playFrequency.max],
-			[1, 10],
-		);
+describe("follow-pointer", () => {
+	const of = (raw: unknown) => normalizeSettings(raw).followPointer;
+	it("defaults to on", () => {
+		assert.equal(defaultSettings().followPointer, true);
 	});
-	it("is clamped into range in a hand-edited file", () => {
-		assert.equal(normalizeSettings({ "play-frequency": 0 }).playFrequency, 1);
-		assert.equal(normalizeSettings({ "play-frequency": 99 }).playFrequency, 10);
+	it("is off for those whose cats used to ignore the pointer", () => {
+		for (const old of [0, 5])
+			assert.equal(of({ "mouse-attraction": old }), false);
+		for (const old of [6, 60, "0", null])
+			assert.equal(of({ "mouse-attraction": old }), true);
+	});
+	it("is the user's once it is stored", () => {
+		assert.equal(of({ "mouse-attraction": 0, "follow-pointer": true }), true);
+		assert.equal(of({ "follow-pointer": false }), false);
+		const off = normalizeSettings({ "mouse-attraction": 0 });
+		assert.equal(of(toStorage(off)), false, "and survives being stored");
 	});
 });
 
-describe("bowl and hunger settings", () => {
-	it("defaults to no bowls and 1800 s", () => {
+describe("settings the temperaments replaced", () => {
+	it("are no longer read or stored", () => {
+		const stored = toStorage(normalizeSettings({ "max-speed": 90 }));
+		for (const key of REPLACED_KEYS) assert.equal(key in stored, false, key);
+	});
+});
+
+describe("bowl settings", () => {
+	it("defaults to no bowls", () => {
 		const s = defaultSettings();
 		assert.equal(s.bowls, 0);
-		assert.equal(s.hungerAfter, 1800);
 	});
 	it("clamps them from a hand-edited file", () => {
-		const s = normalizeSettings({ "hunger-after": 5, "bowl-count": 99 });
-		assert.equal(s.hungerAfter, 60);
+		const s = normalizeSettings({ "bowl-count": 99 });
 		assert.equal(s.bowls, 8);
 	});
 });

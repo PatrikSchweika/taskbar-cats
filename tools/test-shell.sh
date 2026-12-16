@@ -7,7 +7,8 @@
 # still finds the extension you installed with `make install`.
 #
 #   tools/test-shell.sh start [/dconf/key=value ...]
-#   tools/test-shell.sh shot 3 out      # 3s screencast -> out000.png
+#   tools/test-shell.sh shot 3 out      # 3s screencast -> out000.png, out001.png…
+#   tools/test-shell.sh point 800,850,2 click 800,850,10   # x,y,seconds to get there
 #   tools/test-shell.sh log
 #   tools/test-shell.sh stop
 #
@@ -51,7 +52,9 @@ start() {
     rm -f "$LOG" "$BUS"
     export XDG_CONFIG_HOME="$DIR/config"
     export XDG_CACHE_HOME="$DIR/cache"
-    rm -rf "$XDG_CONFIG_HOME"
+    # The cache goes too: started with the one of an earlier run, ibus-daemon spins
+    # and leaks even while its shell is alive.
+    rm -rf "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
     mkdir -p "$XDG_CONFIG_HOME"
     local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
     user_systemd setsid systemd-run --user --scope --quiet --collect --unit="$UNIT" \
@@ -78,18 +81,86 @@ start() {
         echo "shell FAILED to start; see $LOG"; stop >/dev/null; exit 1; }
 }
 
+# Talk to the shell over one connection for as long as it takes. The shell ends a
+# screencast, or a remote pointer, once whoever asked for it has disconnected, so
+# a `gdbus call` would end it at once.
+drive() {
+    BUS_FILE="$BUS" /usr/bin/python3 - "$@" <<'PY'
+import os, sys, time
+from gi.repository import Gio, GLib
+
+address = open(os.environ["BUS_FILE"]).read().strip().removeprefix("BUS=")
+flags = Gio.DBusConnectionFlags
+bus = Gio.DBusConnection.new_for_address_sync(
+    address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+
+
+def call(name, path, interface, method, args=None):
+    return bus.call_sync(name, path, interface, method, args, None, 0, 10000, None)
+
+
+def cast(seconds, file):
+    target = ("org.gnome.Shell.Screencast", "/org/gnome/Shell/Screencast",
+              "org.gnome.Shell.Screencast")
+    options = {"draw-cursor": GLib.Variant("b", True),
+               "framerate": GLib.Variant("i", 10)}
+    # While it records, GNOME lists the encoder as one that crashed, in the runtime
+    # directory we share with the desktop. If this shell dies before it takes that
+    # back, your own screen recorder would skip the encoder too.
+    crashed = os.path.join(GLib.get_user_runtime_dir(),
+                           "gnome-shell-screencast-pipeline-blocklist")
+    before = open(crashed).read() if os.path.exists(crashed) else None
+    try:
+        call(*target, "Screencast", GLib.Variant("(sa{sv})", (file, options)))
+        time.sleep(float(seconds))
+        call(*target, "StopScreencast")
+    finally:
+        if before is not None:
+            open(crashed, "w").write(before)
+        elif os.path.exists(crashed):
+            os.remove(crashed)
+
+
+def point(*steps):
+    """Glide from the top left corner through each "x,y,seconds" or "click"."""
+    name = "org.gnome.Mutter.RemoteDesktop"
+    path = call(name, "/org/gnome/Mutter/RemoteDesktop", name, "CreateSession").unpack()[0]
+
+    def session(method, args=None):
+        call(name, path, name + ".Session", method, args)
+
+    def move(dx, dy):
+        session("NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
+
+    session("Start")
+    move(-9999, -9999)
+    x = y = 0.0
+    for step in steps:
+        if step == "click":
+            for down in (True, False):
+                session("NotifyPointerButton", GLib.Variant("(ib)", (272, down)))
+                time.sleep(0.1)
+            continue
+        to_x, to_y, seconds = map(float, step.split(","))
+        ticks = max(1, round(seconds * 30))
+        for i in range(ticks):
+            # Where it already is, it trembles like a hand does.
+            still = (to_x, to_y) == (x, y)
+            tremble = (3 if i % 2 else -3) if still and ticks > 1 else 0
+            move((to_x - x) / ticks + tremble, (to_y - y) / ticks)
+            time.sleep(1 / 30)
+        x, y = to_x, to_y
+    session("Stop")
+
+
+{"cast": cast, "point": point}[sys.argv[1]](*sys.argv[2:])
+PY
+}
+
 shot() {
     local secs="${1:-3}" out="${2:-frame}"
-    export DBUS_SESSION_BUS_ADDRESS=$(sed 's/^BUS=//' "$BUS")
     rm -f "$DIR/cast.webm" "$DIR/$out"*.png
-    gdbus call --session --dest org.gnome.Shell.Screencast \
-        --object-path /org/gnome/Shell/Screencast \
-        --method org.gnome.Shell.Screencast.Screencast \
-        "$DIR/cast.webm" "{'draw-cursor': <false>, 'framerate': <10>}" >/dev/null
-    sleep "$secs"
-    gdbus call --session --dest org.gnome.Shell.Screencast \
-        --object-path /org/gnome/Shell/Screencast \
-        --method org.gnome.Shell.Screencast.StopScreencast >/dev/null 2>&1
+    drive cast "$secs" "$DIR/cast.webm"
     sleep 1
     gst-launch-1.0 -q filesrc location="$DIR/cast.webm" ! decodebin ! videoconvert \
         ! pngenc snapshot=false ! multifilesink location="$DIR/$out%03d.png" 2>/dev/null
@@ -101,6 +172,7 @@ case "${1:-}" in
     stop)    stop ;;
     restart) stop; shift; start "$@" ;;
     shot)    shift; shot "$@" ;;
+    point)   shift; drive point "$@" ;;
     log)     tail -f "$LOG" ;;
-    *) echo "usage: $0 start|stop|restart|shot <secs> <prefix>|log"; exit 1 ;;
+    *) echo "usage: $0 start|stop|restart|shot <secs> <prefix>|point <x,y,secs|click>...|log"; exit 1 ;;
 esac

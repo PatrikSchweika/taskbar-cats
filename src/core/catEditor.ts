@@ -14,6 +14,7 @@ import {
 } from "./cats.js";
 import { FURS, TAILS } from "./coat.js";
 import { ACCESSORIES, formatAccessory } from "./looks.js";
+import { CHARACTERS } from "./temperament.js";
 
 /** What can be changed about a cat directly. Names go through their field. */
 export type CatPatch = Partial<Omit<CatRecord, "id" | "name">>;
@@ -48,7 +49,12 @@ export class CatEditor {
 	private readonly _save: (cats: CatRecord[]) => void;
 	private readonly _random: () => number;
 	/** The cat just adopted, until its page is left. */
-	private _fresh: { id: string; nameTyped: boolean } | null = null;
+	private _fresh: {
+		id: string;
+		nameTyped: boolean;
+		/** Whether the user chose its temperament. */
+		temperamentPicked: boolean;
+	} | null = null;
 	private _naming: NameEdit | null = null;
 	/** What can be taken back on the page that is open, latest last. */
 	private _rolls: Roll[] = [];
@@ -96,7 +102,11 @@ export class CatEditor {
 			coat: "",
 			...this._roll(this._cats),
 		};
-		this._fresh = { id: cat.id, nameTyped: false };
+		this._fresh = {
+			id: cat.id,
+			nameTyped: false,
+			temperamentPicked: false,
+		};
 		this._rolls = [];
 		this._rehomed = null;
 		this._commit([...this._cats, cat]);
@@ -138,27 +148,41 @@ export class CatEditor {
 	// -- shaping --------------------------------------------------------------
 
 	update(id: string, patch: CatPatch): void {
+		if (patch.temperament !== undefined) {
+			if (this._fresh?.id === id) this._fresh.temperamentPicked = true;
+			// One that was picked is not for an older surprise's Undo to replace.
+			this._forget("temperament");
+		}
 		this._change(id, patch);
 	}
 
 	/**
 	 * Give a cat other looks. One that was only just adopted becomes another cat
-	 * altogether, so it gets another name too, unless the user chose that.
+	 * altogether, so it gets another name and temperament too, except for what
+	 * the user chose.
 	 */
 	surprise(id: string): void {
 		const cat = this.get(id);
 		if (!cat) return;
 		const others = this._cats.filter((other) => other !== cat);
-		const { name, fur, tail, accessory } = this._roll(others, cat);
+		const { name, temperament, fur, tail, accessory } = this._roll(others, cat);
 		const rename = this._fresh?.id === id && !this._fresh.nameTyped;
+		const retemper = this._fresh?.id === id && !this._fresh.temperamentPicked;
 		this._remember(id, {
 			fur: cat.fur,
 			coat: cat.coat,
 			tail: cat.tail,
 			accessory: cat.accessory,
 			...(rename && { name: cat.name }),
+			...(retemper && { temperament: cat.temperament }),
 		});
-		this._change(id, { fur, tail, accessory, ...(rename && { name }) });
+		this._change(id, {
+			fur,
+			tail,
+			accessory,
+			...(rename && { name }),
+			...(retemper && { temperament }),
+		});
 	}
 
 	/** Give a cat a name out of the hat, which counts as one the user chose. */
@@ -209,11 +233,7 @@ export class CatEditor {
 		if (this._fresh?.id === id)
 			this._fresh.nameTyped = name ? true : (edit?.typedBefore ?? false);
 		// A typed name is not for an Undo of something older to replace.
-		if (name)
-			this._rolls = this._rolls.flatMap((roll) => {
-				const { name: _, ...before } = roll.before;
-				return Object.keys(before).length ? [{ ...roll, before }] : [];
-			});
+		if (name) this._forget("name");
 		this._change(id, { name: name || edit?.before });
 	}
 
@@ -247,6 +267,14 @@ export class CatEditor {
 		this._rolls.push({ id, before, nameTyped });
 	}
 
+	/** Leave one thing out of everything that can still be undone. */
+	private _forget(what: "name" | "temperament"): void {
+		this._rolls = this._rolls.flatMap((roll) => {
+			const { [what]: _, ...before } = roll.before;
+			return Object.keys(before).length ? [{ ...roll, before }] : [];
+		});
+	}
+
 	private _commit(cats: CatRecord[]): void {
 		// The same checks a stored cat gets, so what is shown is what is saved.
 		this._cats = normalizeCats(cats);
@@ -271,6 +299,9 @@ export class CatEditor {
 		const worn = new Set(others.map((cat) => cat.fur));
 		const furs = FURS.filter((fur) => fur !== avoid?.fur);
 		const unworn = furs.filter((fur) => !worn.has(fur));
+		const here = new Set(others.map((cat) => cat.temperament));
+		const characters = CHARACTERS.filter((c) => c !== avoid?.temperament);
+		const missing = characters.filter((c) => !here.has(c));
 		return {
 			name: this._freeName(others, avoid?.name),
 			fur: this._pick(unworn.length ? unworn : furs),
@@ -283,6 +314,7 @@ export class CatEditor {
 						})
 					: "",
 			size: "normal",
+			temperament: this._pick(missing.length ? missing : characters),
 		};
 	}
 

@@ -35,6 +35,11 @@ restart. `npm run test:shell` and `npm run dev` avoid that.
   matches the cats on screen to the records by it. What the settings can do to a
   cat, such as adopting, rehoming and undoing, is in `src/core/catEditor.ts`. The
   settings windows only draw it, so add new rules there.
+- A cat's temperament is a row of numbers in `src/core/temperament.ts`, plus one
+  habit from `src/core/habits.ts`. A habit only says where the cat would go and
+  what it would do there. `src/core/cat.ts` decides whether anything more
+  important is going on. Easygoing cats have no habit and must keep moving exactly
+  as they do now: `tests/core/easygoing.test.ts` compares them with a recording.
 - `src/platform/gnome/` finds the dock and draws the cats inside GNOME Shell.
 - `src/platform/win32/` finds the taskbar buttons and draws the cats in an
   Electron overlay on Windows.
