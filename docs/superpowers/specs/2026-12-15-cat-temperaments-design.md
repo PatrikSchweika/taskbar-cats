@@ -1,7 +1,7 @@
 # A temperament for each cat
 
 Date: 2026-12-15
-Status: draft, waiting for approval
+Status: approved design
 
 ## Why
 
