@@ -89,7 +89,8 @@ export class CatPage {
 	private readonly _back = element("button", "back");
 	private readonly _title = element("h1");
 	private readonly _preview: SpritePreview;
-	private readonly _surprise = element("button", "surprise", "Surprise me");
+	private readonly _surprise = element("button", undefined, "Surprise me");
+	private readonly _undo = element("button", undefined, "Undo");
 	private readonly _name = element("input");
 	private readonly _furs = new Map<
 		string,
@@ -129,9 +130,18 @@ export class CatPage {
 		const heading = element("div", "heading");
 		heading.append(this._back, this._title);
 		this._preview = makePreview(128);
+		this._surprise.title = "Try on random looks";
 		this._surprise.addEventListener("click", () => editor.surprise(id));
+		this._undo.addEventListener("click", () => {
+			editor.undoRoll(id);
+			// A disabled button loses the focus, and the keyboard its place.
+			if (this._undo.disabled) this._surprise.focus();
+		});
+		// Undo is always there, so that Surprise me stays put under the pointer.
+		const rolls = element("div", "rolls");
+		rolls.append(this._surprise, this._undo);
 		const top = element("div", "top");
-		top.append(this._preview.element, this._surprise);
+		top.append(this._preview.element, rolls);
 
 		// -- name -----------------------------------------------------------
 		this._name.type = "text";
@@ -144,6 +154,12 @@ export class CatPage {
 		this._name.addEventListener("blur", () => {
 			this._name.value = editor.endName(id);
 		});
+		const random = element("button", undefined, "🎲");
+		random.title = "Random name";
+		random.setAttribute("aria-label", "Random name");
+		random.addEventListener("click", () => editor.randomName(id));
+		const naming = element("div", "naming");
+		naming.append(this._name, random);
 
 		// -- fur ------------------------------------------------------------
 		const furs = element("fieldset", "furs");
@@ -220,7 +236,7 @@ export class CatPage {
 		this.element.append(
 			heading,
 			top,
-			row("Name", undefined, this._name),
+			row("Name", undefined, naming),
 			furs,
 			...this._coatRows,
 			row("Tail", undefined, this._tail),
@@ -264,7 +280,7 @@ export class CatPage {
 		this._title.textContent = cat.name;
 		const { settings, season } = this._hats();
 		this._look = resolveCatLook(cat, settings, season);
-		this._surprise.hidden = !this._editor.canSurprise(this.id);
+		this._undo.disabled = !this._editor.canUndoRoll(this.id);
 		// While it is being typed the field is the user's.
 		if (document.activeElement !== this._name) this._name.value = cat.name;
 

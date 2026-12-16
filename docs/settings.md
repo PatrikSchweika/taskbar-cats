@@ -9,8 +9,14 @@ there is room for eight.
 
 **Adopt** takes in a new cat and opens its page. Each one turns up with a name,
 a fur, a tail and perhaps an accessory of its own. If you would rather have met
-another cat, press *Surprise me*. That button goes away once you leave the page,
-so it can never change a cat you have settled on.
+another cat, press *Surprise me*.
+
+**Surprise me** is on every cat's page. It tries on a random fur, tail and
+accessory, and leaves the size alone. A cat you have only just adopted gets
+another name too, unless you chose its name yourself. For just a random name,
+press the button next to the name.
+
+**Undo**, beside it, takes these back one at a time until you leave the page.
 
 Click a cat to open its page, where you can change:
 

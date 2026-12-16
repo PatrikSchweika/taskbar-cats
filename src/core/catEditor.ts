@@ -35,6 +35,14 @@ interface NameEdit {
 	typedBefore: boolean;
 }
 
+/** A surprise or a random name, and what it replaced. */
+interface Roll {
+	id: string;
+	before: Partial<Omit<CatRecord, "id" | "size">>;
+	/** Whether the user had chosen the new cat's name by then. */
+	nameTyped: boolean;
+}
+
 export class CatEditor {
 	private _cats: CatRecord[];
 	private readonly _save: (cats: CatRecord[]) => void;
@@ -42,6 +50,8 @@ export class CatEditor {
 	/** The cat just adopted, until its page is left. */
 	private _fresh: { id: string; nameTyped: boolean } | null = null;
 	private _naming: NameEdit | null = null;
+	/** What can be taken back on the page that is open, latest last. */
+	private _rolls: Roll[] = [];
 	private _rehomed: { cat: CatRecord; index: number } | null = null;
 
 	/** @param save is given the whole list after every change. */
@@ -87,6 +97,7 @@ export class CatEditor {
 			...this._roll(this._cats),
 		};
 		this._fresh = { id: cat.id, nameTyped: false };
+		this._rolls = [];
 		this._rehomed = null;
 		this._commit([...this._cats, cat]);
 		return cat;
@@ -130,18 +141,49 @@ export class CatEditor {
 		this._change(id, patch);
 	}
 
-	/** Whether this cat is so new that it may still turn out quite different. */
-	canSurprise(id: string): boolean {
-		return this._fresh?.id === id && this.get(id) !== null;
-	}
-
-	/** Make a new cat another one, keeping a name the user gave it. */
+	/**
+	 * Give a cat other looks. One that was only just adopted becomes another cat
+	 * altogether, so it gets another name too, unless the user chose that.
+	 */
 	surprise(id: string): void {
 		const cat = this.get(id);
-		if (!cat || !this.canSurprise(id)) return;
+		if (!cat) return;
 		const others = this._cats.filter((other) => other !== cat);
-		const { name, ...look } = this._roll(others, cat.name);
-		this._change(id, this._fresh?.nameTyped ? look : { name, ...look });
+		const { name, fur, tail, accessory } = this._roll(others, cat);
+		const rename = this._fresh?.id === id && !this._fresh.nameTyped;
+		this._remember(id, {
+			fur: cat.fur,
+			coat: cat.coat,
+			tail: cat.tail,
+			accessory: cat.accessory,
+			...(rename && { name: cat.name }),
+		});
+		this._change(id, { fur, tail, accessory, ...(rename && { name }) });
+	}
+
+	/** Give a cat a name out of the hat, which counts as one the user chose. */
+	randomName(id: string): void {
+		const cat = this.get(id);
+		if (!cat) return;
+		this._remember(id, { name: cat.name });
+		if (this._fresh?.id === id) this._fresh.nameTyped = true;
+		const others = this._cats.filter((other) => other !== cat);
+		this._change(id, { name: this._freeName(others, cat.name) });
+	}
+
+	/** Whether {@link undoRoll} has anything to take back. */
+	canUndoRoll(id: string): boolean {
+		return this._rolls.at(-1)?.id === id && this.get(id) !== null;
+	}
+
+	/** Take back the latest surprise or random name, and then the one before. */
+	undoRoll(id: string): void {
+		if (!this.canUndoRoll(id)) return;
+		const roll = this._rolls.pop();
+		if (!roll) return;
+		if (roll.before.name !== undefined && this._fresh?.id === id)
+			this._fresh.nameTyped = roll.nameTyped;
+		this._change(id, roll.before);
 	}
 
 	/** The name field got the focus. */
@@ -166,6 +208,12 @@ export class CatEditor {
 		if (!name && !edit) return;
 		if (this._fresh?.id === id)
 			this._fresh.nameTyped = name ? true : (edit?.typedBefore ?? false);
+		// A typed name is not for an Undo of something older to replace.
+		if (name)
+			this._rolls = this._rolls.flatMap((roll) => {
+				const { name: _, ...before } = roll.before;
+				return Object.keys(before).length ? [{ ...roll, before }] : [];
+			});
 		this._change(id, { name: name || edit?.before });
 	}
 
@@ -182,6 +230,7 @@ export class CatEditor {
 	leavePage(): void {
 		this._naming = null;
 		this._fresh = null;
+		this._rolls = [];
 	}
 
 	// -- inside ---------------------------------------------------------------
@@ -191,6 +240,11 @@ export class CatEditor {
 		if (!cat) return;
 		const next = { ...cat, ...patch };
 		this._commit(this._cats.map((other) => (other === cat ? next : other)));
+	}
+
+	private _remember(id: string, before: Roll["before"]): void {
+		const nameTyped = this._fresh?.id === id && this._fresh.nameTyped;
+		this._rolls.push({ id, before, nameTyped });
 	}
 
 	private _commit(cats: CatRecord[]): void {
@@ -204,17 +258,22 @@ export class CatEditor {
 		return from[Math.min(at, from.length - 1)] as T;
 	}
 
-	/** Who a new cat turns out to be. @param avoid a name it must not get. */
+	private _freeName(others: readonly CatRecord[], avoid = ""): string {
+		const taken = new Set([...others.map((cat) => cat.name), avoid]);
+		return this._pick(CAT_NAMES.filter((name) => !taken.has(name)));
+	}
+
+	/** Who a new cat turns out to be. @param avoid whom it must differ from. */
 	private _roll(
 		others: readonly CatRecord[],
-		avoid = "",
+		avoid?: CatRecord,
 	): Omit<CatRecord, "id" | "coat"> {
-		const names = new Set([...others.map((cat) => cat.name), avoid]);
 		const worn = new Set(others.map((cat) => cat.fur));
-		const unworn = FURS.filter((fur) => !worn.has(fur));
+		const furs = FURS.filter((fur) => fur !== avoid?.fur);
+		const unworn = furs.filter((fur) => !worn.has(fur));
 		return {
-			name: this._pick(CAT_NAMES.filter((name) => !names.has(name))),
-			fur: this._pick(unworn.length ? unworn : FURS),
+			name: this._freeName(others, avoid?.name),
+			fur: this._pick(unworn.length ? unworn : furs),
 			tail: this._random() < 1 / 2 ? "" : this._pick(TAILS),
 			accessory:
 				this._random() < 1 / 3

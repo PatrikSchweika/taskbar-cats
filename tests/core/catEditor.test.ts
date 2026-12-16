@@ -63,16 +63,101 @@ describe("CatEditor", () => {
 		assert.ok(Math.abs(share((c) => c.tail === "") - 1 / 2) < 0.05);
 		assert.ok(Math.abs(share((c) => c.accessory !== "") - 1 / 3) < 0.05);
 	});
-	it("surprises only a new cat, until its page is left", () => {
+	it("surprises a new cat with another name and other looks", () => {
 		const { editor } = setup(1);
-		assert.equal(editor.canSurprise("cat-1"), false);
-		const { id } = adopted(editor);
-		const before = editor.get(id);
+		const { id, name, fur } = adopted(editor);
 		editor.surprise(id);
 		assert.equal(editor.get(id)?.id, id);
-		assert.notDeepEqual(editor.get(id), before);
+		assert.notEqual(editor.get(id)?.name, name);
+		assert.notEqual(editor.get(id)?.fur, fur);
+	});
+	it("surprises a settled cat with other looks only", () => {
+		for (let seed = 1; seed <= 100; seed++) {
+			const { editor } = setup(8, seed);
+			editor.update("cat-1", { size: 44 });
+			const others = editor.cats.slice(1);
+			const before = editor.get("cat-1");
+			editor.surprise("cat-1");
+			const after = editor.get("cat-1");
+			assert.equal(after?.name, before?.name);
+			assert.equal(after?.size, 44);
+			assert.notEqual(after?.fur, before?.fur, "every press shows");
+			assert.deepEqual(editor.cats.slice(1), others);
+		}
+	});
+	it("no longer renames a new cat once its page was left", () => {
+		const { editor } = setup(1);
+		const { id, name } = adopted(editor);
 		editor.leavePage();
-		assert.equal(editor.canSurprise(id), false);
+		editor.surprise(id);
+		assert.equal(editor.get(id)?.name, name);
+	});
+	it("gives a cat a random name nobody has", () => {
+		for (let seed = 1; seed <= 100; seed++) {
+			const { editor } = setup(8, seed);
+			const before = editor.get("cat-1");
+			editor.randomName("cat-1");
+			const after = editor.get("cat-1");
+			assert.notEqual(after?.name, before?.name);
+			assert.deepEqual({ ...after, name: "" }, { ...before, name: "" });
+			assert.equal(new Set(editor.cats.map((c) => c.name)).size, 8);
+		}
+	});
+	it("keeps a random name that was asked for through a surprise", () => {
+		const { editor } = setup(1);
+		const { id } = adopted(editor);
+		editor.randomName(id);
+		const name = editor.get(id)?.name;
+		editor.surprise(id);
+		assert.equal(editor.get(id)?.name, name);
+	});
+	it("takes back surprises and random names one by one", () => {
+		const { editor } = setup(1);
+		const coat = "stripes #112233 #445566 #778899";
+		editor.update("cat-1", { fur: "custom", coat, tail: "long" });
+		const seen = [editor.get("cat-1")];
+		assert.equal(editor.canUndoRoll("cat-1"), false);
+		for (const roll of ["surprise", "randomName", "surprise"] as const) {
+			editor[roll]("cat-1");
+			seen.push(editor.get("cat-1"));
+		}
+		for (const before of seen.slice(0, -1).reverse()) {
+			assert.equal(editor.canUndoRoll("cat-1"), true);
+			editor.undoRoll("cat-1");
+			assert.deepEqual(editor.get("cat-1"), before);
+		}
+		assert.equal(editor.canUndoRoll("cat-1"), false);
+	});
+	it("takes back a new cat's name with its looks", () => {
+		const { editor } = setup(1);
+		const cat = adopted(editor);
+		editor.surprise(cat.id);
+		editor.undoRoll(cat.id);
+		assert.deepEqual(editor.get(cat.id), cat);
+	});
+	it("takes back the looks but not a size or name given since", () => {
+		const { editor } = setup(1);
+		const { id, fur } = adopted(editor);
+		editor.surprise(id);
+		editor.randomName(id);
+		editor.update(id, { size: "large" });
+		editor.beginName(id);
+		editor.typeName(id, "Bean");
+		editor.endName(id);
+		editor.undoRoll(id);
+		const { name, size, fur: now } = editor.get(id) ?? {};
+		assert.deepEqual([name, size, now], ["Bean", "large", fur]);
+		assert.equal(editor.canUndoRoll(id), false);
+	});
+	it("can take nothing back once the page was left", () => {
+		const { editor, saves } = setup(2);
+		editor.surprise("cat-1");
+		assert.equal(editor.canUndoRoll("cat-2"), false, "another cat");
+		editor.leavePage();
+		assert.equal(editor.canUndoRoll("cat-1"), false);
+		const before = saves.length;
+		editor.undoRoll("cat-1");
+		assert.equal(saves.length, before);
 	});
 	it("keeps a typed name through a surprise", () => {
 		const { editor } = setup(1);
@@ -158,6 +243,8 @@ describe("CatEditor", () => {
 		assert.equal(editor.undo(), null, "a ninth cat");
 		editor.update("cat-1", { tail: "long" });
 		editor.surprise("cat-1");
+		editor.randomName("cat-1");
+		assert.equal(editor.canUndoRoll("cat-1"), false);
 		assert.equal(saves.length, before, "a cat that is gone is not edited");
 	});
 	it("keeps two edits made before the first is loaded back", () => {

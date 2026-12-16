@@ -63,9 +63,15 @@ The new cat is random:
 - **Accessory:** one time in three, in one of a few colours that suit the art.
 - **Size:** normal.
 
-Its page has a **Surprise me** button that rolls all of this again. It keeps the
-name if the user has typed one. The button is there only until the user leaves
-the page, so nobody loses a cat they have shaped by pressing it later.
+Its page has a **Surprise me** button that rolls the name and looks again. It
+keeps the name if the user has typed or rolled one.
+
+(Changed after review: at first the button went away for good once the user left
+the page.) Every cat's page has it. For a cat that is not new it changes only the
+fur, tail and accessory. It never changes the size, and the fur always differs
+from the one before. A button by the name picks a random name nobody has.
+**Undo**, next to *Surprise me*, takes back both, one press at a time, until the
+page is left. It leaves alone a name that was typed since.
 
 There is no cancel. Rehoming the cat is the way back.
 
@@ -74,9 +80,9 @@ There is no cancel. Rehoming the cat is the way back.
 ```
  <  Miso
               ( large live preview )
-                [ Surprise me ]        only just after adopting
+           [ Surprise me ] [ Undo ]
 
- Name         [ Miso                ]
+ Name         [ Miso                ] (random)
  Fur          (o) (o) (o) (o) (o) (o) (custom)
  Tail         [ Fluffy            v ]
  Accessory    [ Collar with bell  v ]   Colour [#]

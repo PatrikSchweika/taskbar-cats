@@ -84,7 +84,7 @@ export class CatPage {
 	private readonly _editor: CatEditor;
 	private readonly _hats: () => Hats;
 	private readonly _preview: SpritePreview | null;
-	private readonly _surprise: Gtk.Button;
+	private readonly _undo: Gtk.Button;
 	private readonly _name: Adw.EntryRow;
 	private readonly _furs = new Map<
 		string,
@@ -122,14 +122,23 @@ export class CatPage {
 			this._preview.widget.halign = Gtk.Align.CENTER;
 			top.add(this._preview.widget);
 		}
-		this._surprise = new Gtk.Button({
+		const surprise = new Gtk.Button({
 			label: "Surprise me",
-			halign: Gtk.Align.CENTER,
-			margin_top: 12,
+			tooltip_text: "Try on random looks",
 			css_classes: ["pill"],
 		});
-		this._surprise.connect("clicked", () => editor.surprise(id));
-		top.add(this._surprise);
+		surprise.connect("clicked", () => editor.surprise(id));
+		// Always there, so that Surprise me stays put under the pointer.
+		this._undo = new Gtk.Button({ label: "Undo", css_classes: ["pill"] });
+		this._undo.connect("clicked", () => editor.undoRoll(id));
+		const rolls = new Gtk.Box({
+			halign: Gtk.Align.CENTER,
+			margin_top: 12,
+			spacing: 12,
+		});
+		rolls.append(surprise);
+		rolls.append(this._undo);
+		top.add(rolls);
 		content.add(top);
 
 		// -- name -----------------------------------------------------------
@@ -151,7 +160,17 @@ export class CatPage {
 				if (this._name.text !== name) this._name.text = name;
 			});
 		});
-		this._name.add_controller(focus);
+		// The text alone: the button beside it is not part of typing.
+		const text = this._name.get_delegate() as unknown as Gtk.Widget | null;
+		(text ?? this._name).add_controller(focus);
+		const random = new Gtk.Button({
+			icon_name: "media-playlist-shuffle-symbolic",
+			tooltip_text: "Random name",
+			valign: Gtk.Align.CENTER,
+			css_classes: ["flat"],
+		});
+		random.connect("clicked", () => editor.randomName(id));
+		this._name.add_suffix(random);
 		naming.add(this._name);
 		content.add(naming);
 
@@ -259,7 +278,7 @@ export class CatPage {
 		this.page.title = cat.name;
 		const { settings, season } = this._hats();
 		this._preview?.setLook(resolveCatLook(cat, settings, season));
-		this._surprise.visible = this._editor.canSurprise(this._id);
+		this._undo.sensitive = this._editor.canUndoRoll(this._id);
 		if (!this._typing && this._name.text !== cat.name)
 			this._name.text = cat.name;
 
