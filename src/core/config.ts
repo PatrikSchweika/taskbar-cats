@@ -7,10 +7,17 @@
  * from this table.
  */
 import type { CatConfig } from "./cat.js";
+import {
+	CATS_KEY,
+	type CatRecord,
+	convertLegacyCats,
+	readCats,
+} from "./cats.js";
 import { formatAccelerator, parseAccelerator } from "./hotkey.js";
 
 export interface Settings extends CatConfig {
-	count: number;
+	/** The cats, in the order the settings list them. Never empty. */
+	cats: CatRecord[];
 	wiggleIcons: boolean;
 	/** Idle cats sometimes chase, play-fight or groom each other. */
 	social: boolean;
@@ -36,37 +43,6 @@ export interface Settings extends CatConfig {
 	scratcherPositions: number[];
 	/** The same for the food bowls. */
 	bowlPositions: number[];
-	/**
-	 * Fur palette per cat, indexed by cat. "" or missing means Auto: the cat
-	 * takes its turn through every palette.
-	 */
-	catPalettes: string[];
-	/**
-	 * Display name per cat, shown in the settings and on the cat's name tag.
-	 * "" means "Cat N".
-	 */
-	catNames: string[];
-	/**
-	 * Size per cat in logical pixels. 0 or missing means Auto: the dock's own
-	 * icon size.
-	 */
-	catSizes: number[];
-	/**
-	 * Custom coat per cat, as `core/coat.ts` stores it. Worn only while that
-	 * cat's palette is {@link CUSTOM_PALETTE}, and kept when it is not, so
-	 * trying a palette on does not throw a coat away.
-	 */
-	catCoats: string[];
-	/**
-	 * Accessory per cat, as `core/looks.ts` stores it: "bell #c0392b". "" or
-	 * missing means none.
-	 */
-	catAccessories: string[];
-	/**
-	 * Tail per cat: one of `TAILS` in `core/coat.ts`. "" or missing means the
-	 * regular one.
-	 */
-	catTails: string[];
 	/** The season to dress for: by the date, always the same one, or none. */
 	season: SeasonChoice;
 	/** Every cat wears a Santa hat at Christmas. */
@@ -83,9 +59,6 @@ export interface Settings extends CatConfig {
 	 */
 	toggleHotkey: string[];
 }
-
-/** The `cat-palettes` entry of a cat wearing its own custom coat. */
-export const CUSTOM_PALETTE = "custom";
 
 /** The position value that means "lay this one out automatically". */
 export const AUTO_POSITION = -1;
@@ -104,7 +77,6 @@ interface IntSpec {
  * config is legible next to the schema.
  */
 export const INT_SETTINGS = {
-	count: { key: "cat-count", default: 3, min: 1, max: 8 },
 	maxSpeed: { key: "max-speed", default: 160, min: 40, max: 600 },
 	attraction: { key: "mouse-attraction", default: 60, min: 0, max: 100 },
 	attractRadius: { key: "attract-radius", default: 260, min: 40, max: 1200 },
@@ -153,19 +125,6 @@ export const POSITION_SETTINGS = {
 	bowlPositions: { key: "bowl-positions" },
 } as const satisfies Record<string, { key: string }>;
 
-/** String lists indexed by cat number; junk entries become "". */
-export const STRING_LIST_SETTINGS = {
-	catPalettes: { key: "cat-palettes" },
-	catNames: { key: "cat-names" },
-	catCoats: { key: "cat-coats" },
-	catAccessories: { key: "cat-accessories" },
-	catTails: { key: "cat-tails" },
-} as const satisfies Record<string, { key: string }>;
-
-export const CAT_SIZES_KEY = "cat-sizes";
-export const CAT_SIZE_MIN = 16;
-export const CAT_SIZE_MAX = 128;
-
 export const HOTKEY_KEY = "toggle-hotkey";
 export const DEFAULT_HOTKEY = "<Control><Alt>c";
 
@@ -182,25 +141,6 @@ export function normalizeChoice<T extends string>(
 	spec: { default: T; choices: readonly T[] },
 ): T {
 	return spec.choices.find((choice) => choice === raw) ?? spec.default;
-}
-
-/** Coerce one stored string list, keeping the index of every entry. */
-export function normalizeStringList(raw: unknown): string[] {
-	if (!Array.isArray(raw)) return [];
-	return raw.map((value) => (typeof value === "string" ? value : ""));
-}
-
-/** Coerce the per-cat sizes: 0 stays Auto, anything else is clamped. */
-export function normalizeCatSizes(raw: unknown): number[] {
-	if (!Array.isArray(raw)) return [];
-	return raw.map((value) => {
-		const n =
-			typeof value === "number" && Number.isFinite(value)
-				? Math.round(value)
-				: 0;
-		if (n <= 0) return 0;
-		return Math.min(CAT_SIZE_MAX, Math.max(CAT_SIZE_MIN, n));
-	});
 }
 
 /**
@@ -230,15 +170,10 @@ export function normalizePositions(raw: unknown): number[] {
 
 export function defaultSettings(): Settings {
 	const out = {
+		cats: convertLegacyCats({}),
 		bedPositions: [] as number[],
 		scratcherPositions: [] as number[],
 		bowlPositions: [] as number[],
-		catPalettes: [] as string[],
-		catNames: [] as string[],
-		catCoats: [] as string[],
-		catAccessories: [] as string[],
-		catTails: [] as string[],
-		catSizes: [] as number[],
 		toggleHotkey: [DEFAULT_HOTKEY],
 	} as Settings;
 	for (const [name, spec] of Object.entries(INT_SETTINGS))
@@ -272,6 +207,7 @@ export function normalizeSettings(raw: unknown): Settings {
 			? (raw as Record<string, unknown>)
 			: {};
 	const out = defaultSettings();
+	out.cats = readCats(src).cats;
 
 	for (const [name, spec] of Object.entries(INT_SETTINGS)) {
 		if (spec.key in src)
@@ -294,11 +230,6 @@ export function normalizeSettings(raw: unknown): Settings {
 		(out as unknown as Record<string, number[]>)[name] = normalizePositions(
 			src[spec.key],
 		);
-	for (const [name, spec] of Object.entries(STRING_LIST_SETTINGS))
-		(out as unknown as Record<string, string[]>)[name] = normalizeStringList(
-			src[spec.key],
-		);
-	out.catSizes = normalizeCatSizes(src[CAT_SIZES_KEY]);
 	if (HOTKEY_KEY in src) out.toggleHotkey = normalizeHotkey(src[HOTKEY_KEY]);
 
 	return out;
@@ -306,7 +237,7 @@ export function normalizeSettings(raw: unknown): Settings {
 
 /** Settings back out as the flat, GSettings-keyed object stored on disk. */
 export function toStorage(settings: Settings): Record<string, unknown> {
-	const out: Record<string, unknown> = {};
+	const out: Record<string, unknown> = { [CATS_KEY]: settings.cats };
 	for (const [name, spec] of Object.entries(INT_SETTINGS))
 		out[spec.key] = (settings as unknown as Record<string, number>)[name];
 	for (const [name, spec] of Object.entries(BOOL_SETTINGS))
@@ -315,9 +246,6 @@ export function toStorage(settings: Settings): Record<string, unknown> {
 		out[spec.key] = (settings as unknown as Record<string, string>)[name];
 	for (const [name, spec] of Object.entries(POSITION_SETTINGS))
 		out[spec.key] = (settings as unknown as Record<string, number[]>)[name];
-	for (const [name, spec] of Object.entries(STRING_LIST_SETTINGS))
-		out[spec.key] = (settings as unknown as Record<string, string[]>)[name];
-	out[CAT_SIZES_KEY] = settings.catSizes;
 	out[HOTKEY_KEY] = settings.toggleHotkey;
 	return out;
 }

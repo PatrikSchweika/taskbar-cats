@@ -47,6 +47,10 @@ export class GnomeCatView implements CatView {
 		this.actor.scale_x = facing;
 	}
 
+	raise(): void {
+		this.actor.get_parent()?.set_child_above_sibling(this.actor, null);
+	}
+
 	destroy(): void {
 		this.actor.destroy();
 	}

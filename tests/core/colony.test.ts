@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { type Cat, State } from "../../src/core/cat.ts";
+import type { CatRecord } from "../../src/core/cats.ts";
 import {
 	boundsOfMonitor,
 	bowlUnderPointer,
@@ -9,16 +10,15 @@ import {
 	interleaveProps,
 	PointerTracker,
 	propUnderPointer,
-	resolveCatSize,
 } from "../../src/core/colony.ts";
 import { AUTO_POSITION } from "../../src/core/config.ts";
-import { resolveCatPalette } from "../../src/core/looks.ts";
 import { BOWL_PORTIONS } from "../../src/core/props.ts";
 import { SNOW } from "../../src/core/snow.ts";
 import {
 	type FakeCatView,
 	fakeHost,
 	makeBounds,
+	makeCats,
 	makeIcon,
 	makeProp,
 	makeSettings,
@@ -27,40 +27,6 @@ import {
 	viewOf,
 	withRandom,
 } from "../support/core/harness.ts";
-
-describe("resolveCatPalette", () => {
-	const available = ["a", "b", "c"];
-
-	it("uses the cat's own palette when it exists", () => {
-		const s = makeSettings({ catPalettes: ["", "c"] });
-		assert.equal(resolveCatPalette(s, 1, available), "c");
-	});
-
-	it("takes a turn through every palette for Auto, a missing entry or a stranger", () => {
-		const s = makeSettings({ catPalettes: ["", "", "gone"] });
-		assert.equal(resolveCatPalette(s, 0, available), "a");
-		assert.equal(resolveCatPalette(s, 1, available), "b");
-		assert.equal(resolveCatPalette(s, 2, available), "c", "a stranger is Auto");
-		assert.equal(
-			resolveCatPalette(s, 3, available),
-			"a",
-			"a missing entry is Auto, cycling by index",
-		);
-	});
-
-	it("names a palette even when the install has none at all", () => {
-		assert.equal(resolveCatPalette(makeSettings(), 0, []), "tabby-orange");
-	});
-});
-
-describe("resolveCatSize", () => {
-	it("is the Auto size unless the cat has its own", () => {
-		const s = makeSettings({ catSizes: [0, 64] });
-		assert.equal(resolveCatSize(s, 0, 48), 48);
-		assert.equal(resolveCatSize(s, 1, 48), 64);
-		assert.equal(resolveCatSize(s, 5, 48), 48, "a missing entry is Auto");
-	});
-});
 
 describe("boundsOfMonitor", () => {
 	it("turns a monitor rect into somewhere to walk", () => {
@@ -266,7 +232,7 @@ describe("Colony", () => {
 		it("puts out the configured number of cats", () => {
 			const host = fakeHost();
 			const colony = new Colony(host);
-			colony.sync(makeSettings({ count: 4 }), [], makeBounds());
+			colony.sync(makeSettings({ cats: makeCats(4) }), [], makeBounds());
 
 			assert.equal(colony.cats.length, 4);
 			assert.equal(host.views.length, 4, "one view each");
@@ -274,7 +240,7 @@ describe("Colony", () => {
 
 		it("spreads them evenly instead of stacking them at one edge", () => {
 			const colony = new Colony(fakeHost());
-			colony.sync(makeSettings({ count: 3 }), [], makeBounds());
+			colony.sync(makeSettings({ cats: makeCats(3) }), [], makeBounds());
 			assert.deepEqual(
 				colony.cats.map((c) => c.x),
 				[300, 600, 900],
@@ -284,7 +250,7 @@ describe("Colony", () => {
 		it("spreads them across the monitor it is actually given", () => {
 			const colony = new Colony(fakeHost());
 			colony.sync(
-				makeSettings({ count: 1 }),
+				makeSettings({ cats: makeCats(1) }),
 				[],
 				makeBounds({ roam: { min: 1920, max: 3200 } }),
 			);
@@ -295,7 +261,7 @@ describe("Colony", () => {
 			// The dock has not been found; the cats appear anyway and are moved
 			// into range on the first tick that has bounds.
 			const colony = new Colony(fakeHost());
-			colony.sync(makeSettings({ count: 2 }), [], null);
+			colony.sync(makeSettings({ cats: makeCats(2) }), [], null);
 			assert.deepEqual(
 				colony.cats.map((c) => c.x),
 				[100, 160],
@@ -305,10 +271,10 @@ describe("Colony", () => {
 		describe("changing the count", () => {
 			it("keeps the cats it already had when growing", () => {
 				const colony = new Colony(fakeHost());
-				colony.sync(makeSettings({ count: 2 }), [], makeBounds());
+				colony.sync(makeSettings({ cats: makeCats(2) }), [], makeBounds());
 				const [first, second] = colony.cats;
 
-				colony.sync(makeSettings({ count: 4 }), [], makeBounds());
+				colony.sync(makeSettings({ cats: makeCats(4) }), [], makeBounds());
 
 				assert.equal(colony.cats.length, 4);
 				assert.equal(colony.cats[0], first, "the first cat was replaced");
@@ -318,10 +284,10 @@ describe("Colony", () => {
 			it("destroys the ones it removes", () => {
 				const host = fakeHost();
 				const colony = new Colony(host);
-				colony.sync(makeSettings({ count: 3 }), [], makeBounds());
+				colony.sync(makeSettings({ cats: makeCats(3) }), [], makeBounds());
 				const doomed = colony.cats[2];
 
-				colony.sync(makeSettings({ count: 1 }), [], makeBounds());
+				colony.sync(makeSettings({ cats: makeCats(1) }), [], makeBounds());
 
 				assert.equal(colony.cats.length, 1);
 				assert.equal(
@@ -335,30 +301,32 @@ describe("Colony", () => {
 				// GNOME uses this to stop shaking the icon that cat was clawing;
 				// without it the dock would be left crooked.
 				const colony = new Colony(fakeHost());
-				colony.sync(makeSettings({ count: 4 }), [], makeBounds());
+				colony.sync(makeSettings({ cats: makeCats(4) }), [], makeBounds());
 				const [, , third, fourth] = colony.cats;
 				const removed: Cat[] = [];
 
-				colony.sync(makeSettings({ count: 2 }), [], makeBounds(), (cat) =>
-					removed.push(cat),
+				colony.sync(
+					makeSettings({ cats: makeCats(2) }),
+					[],
+					makeBounds(),
+					(cat) => removed.push(cat),
 				);
 
-				// Called for exactly the cats that went, from the end, and
-				// before they were destroyed — the callback reads their state.
-				assert.deepEqual(removed, [fourth, third]);
+				assert.deepEqual(removed, [third, fourth]);
 				for (const cat of removed)
 					assert.ok(!colony.cats.includes(cat), "still in the colony");
 			});
 
 			it("leaves every cat's index equal to its position", () => {
 				// index is what fans the colony out around the pointer, so a gap
-				// or a duplicate would pile cats on one spot. Today this holds
-				// for free — cats are only ever added and removed at the end —
-				// so it is pinned as the invariant rather than as one line's
-				// behaviour: it is what makes removing from the end safe.
+				// or a duplicate would pile cats on one spot.
 				const colony = new Colony(fakeHost());
 				for (const count of [5, 3, 4, 1]) {
-					colony.sync(makeSettings({ count }), [], makeBounds());
+					colony.sync(
+						makeSettings({ cats: makeCats(count) }),
+						[],
+						makeBounds(),
+					);
 					assert.deepEqual(
 						colony.cats.map((c) => c.index),
 						colony.cats.map((_, i) => i),
@@ -368,86 +336,194 @@ describe("Colony", () => {
 			});
 		});
 
-		describe("palettes", () => {
-			it("cycles through every palette on disk", () => {
-				const host = fakeHost(["a", "b", "c"]);
-				const colony = new Colony(host);
-				colony.sync(makeSettings({ count: 5 }), [], makeBounds());
+		describe("cats with records of their own", () => {
+			/** Everything about a cat that losing another must not disturb. */
+			const snapshot = (c: Cat) => ({
+				cat: c,
+				x: c.x,
+				state: c.state,
+				look: c.look,
+				size: c.iconSize,
+				name: c.name,
+			});
+			const without = (cats: CatRecord[], gone: number) =>
+				cats.filter((_, i) => i !== gone);
+
+			it("removes the cat whose record is gone and leaves the rest alone", () => {
+				for (const gone of [0, 1, 2]) {
+					const colony = new Colony(fakeHost());
+					const cats = makeCats(3, [
+						{ fur: "black" },
+						{ fur: "siamese", size: 64 },
+						{ fur: "white", tail: "long" },
+					]);
+					const settings = makeSettings({ cats });
+					colony.sync(settings, [], makeBounds());
+					for (let t = 0; t < 3; t += 1 / 30)
+						colony.update(1 / 30, makeWorld(), settings);
+					const leaving = colony.cats[gone];
+					const before = colony.cats.filter((c) => c !== leaving).map(snapshot);
+					const removed: Cat[] = [];
+					colony.sync(
+						makeSettings({ cats: without(cats, gone) }),
+						[],
+						makeBounds(),
+						(c) => {
+							// The callback reads the cat's state.
+							assert.equal(viewOf(c).destroyed, false);
+							removed.push(c);
+						},
+					);
+					assert.deepEqual(removed, [leaving]);
+					assert.equal(viewOf(leaving).destroyed, true);
+					assert.deepEqual(colony.cats.map(snapshot), before);
+					assert.deepEqual(
+						colony.cats.map((c) => c.index),
+						[0, 1],
+					);
+				}
+			});
+
+			it("puts a cat back in its place, with later cats drawn over it", () => {
+				const colony = new Colony(fakeHost());
+				const cats = makeCats(3);
+				const sync = (list: CatRecord[]) =>
+					colony.sync(makeSettings({ cats: list }), [], makeBounds());
+				sync(cats);
+				const [first, , last] = colony.cats;
+				sync(without(cats, 1));
+				sync(cats);
 				assert.deepEqual(
-					colony.cats.map((c) => c.look),
-					["a", "b", "c", "a", "b"],
+					colony.cats.map((c) => c.id),
+					["cat-1", "cat-2", "cat-3"],
+				);
+				assert.equal(colony.cats[0], first);
+				assert.equal(colony.cats[2], last);
+				assert.ok(
+					viewOf(colony.cats[1]).raisedAt < viewOf(colony.cats[2]).raisedAt,
+					"the last cat is drawn on top",
 				);
 			});
 
-			it("falls back to its turn when a cat's own palette is gone from disk", () => {
-				const colony = new Colony(fakeHost(["a", "b"]));
+			it("does not restack cats when the list only changes at the end", () => {
+				const colony = new Colony(fakeHost());
+				for (const count of [2, 3, 1])
+					colony.sync(
+						makeSettings({ cats: makeCats(count) }),
+						[],
+						makeBounds(),
+					);
+				assert.ok(colony.cats.every((c) => viewOf(c).raisedAt === 0));
+			});
+
+			it("frees the bed of a cat that leaves while asleep in it", () => {
+				const colony = new Colony(fakeHost());
+				const cats = makeCats(2);
+				const idle = makeWorld({
+					pointer: { x: -5000, y: -5000, idleTime: 60 },
+				});
+				const run = (list: CatRecord[]) => {
+					const settings = makeSettings({
+						cats: list,
+						beds: 1,
+						sleepAfter: 1,
+						mouseInterval: 0,
+					});
+					colony.sync(settings, [], makeBounds());
+					for (let t = 0; t < 20; t += 1 / 30)
+						colony.update(1 / 30, idle, settings);
+				};
+				run(cats);
+				const [bed] = colony.beds;
+				const sleeper = bed.occupant;
+				assert.ok(sleeper, "nobody went to bed");
+				run(cats.filter((c) => c.id !== sleeper.id));
+				assert.notEqual(bed.occupant, sleeper);
+			});
+
+			it("lets the partner of a cat that leaves carry on", () => {
+				const colony = new Colony(fakeHost());
+				const cats = makeCats(2);
+				const settings = makeSettings({ cats, mouseInterval: 0 });
+				withRandom([0], () => {
+					colony.sync(settings, [], makeBounds());
+					colony.cats[0].x = 500;
+					colony.cats[1].x = 600;
+					for (let t = 0; t < 2 && !colony.cats[0].play; t += 1 / 30)
+						colony.update(1 / 30, makeWorld(), settings);
+				});
+				const partner = colony.cats[1];
+				assert.ok(partner.play, "never played");
+				const alone = makeSettings({ cats: without(cats, 0) });
+				colony.sync(alone, [], makeBounds());
+				for (let t = 0; t < 5; t += 1 / 30)
+					colony.update(1 / 30, makeWorld(), alone);
+				assert.deepEqual(colony.cats, [partner]);
+				assert.equal(partner.play, null);
+			});
+
+			it("takes a new name at once", () => {
+				const colony = new Colony(fakeHost());
+				colony.sync(makeSettings({ cats: makeCats(1) }), [], makeBounds());
 				colony.sync(
-					makeSettings({ count: 2, catPalettes: ["gone", "gone"] }),
+					makeSettings({ cats: makeCats(1, [{ name: "Miso" }]) }),
+					[],
+					makeBounds(),
+				);
+				assert.equal(colony.cats[0].name, "Miso");
+			});
+
+			it("draws small and large cats relative to the dock's icons", () => {
+				const colony = new Colony(fakeHost());
+				const cats = makeCats(3, [{ size: "small" }, {}, { size: "large" }]);
+				colony.sync(makeSettings({ cats }), [makeIcon(0, 40)], makeBounds());
+				assert.deepEqual(
+					colony.cats.map((c) => c.iconSize),
+					[30, 40, 52],
+				);
+			});
+		});
+
+		describe("furs", () => {
+			it("changes a cat's fur when the choice changes", () => {
+				const colony = new Colony(fakeHost());
+				colony.sync(
+					makeSettings({
+						cats: makeCats(2, [{ fur: "black" }, { fur: "black" }]),
+					}),
 					[],
 					makeBounds(),
 				);
 				assert.deepEqual(
 					colony.cats.map((c) => c.look),
-					["a", "b"],
+					["black", "black"],
 				);
-			});
 
-			it("names a palette even when the install has none at all", () => {
-				// A broken install should still draw a cat-shaped nothing rather
-				// than crash on an undefined palette.
-				const colony = new Colony(fakeHost([]));
-				colony.sync(makeSettings({ count: 1 }), [], makeBounds());
-				assert.equal(colony.cats[0].look, "tabby-orange");
-			});
-
-			it("reassigns palettes when the choice changes", () => {
-				const colony = new Colony(fakeHost(["a", "b"]));
 				colony.sync(
-					makeSettings({ count: 2, catPalettes: ["a", "a"] }),
+					makeSettings({
+						cats: makeCats(2, [{ fur: "white" }, { fur: "white" }]),
+					}),
 					[],
 					makeBounds(),
 				);
 				assert.deepEqual(
 					colony.cats.map((c) => c.look),
-					["a", "a"],
-				);
-
-				colony.sync(
-					makeSettings({ count: 2, catPalettes: ["b", "b"] }),
-					[],
-					makeBounds(),
-				);
-				assert.deepEqual(
-					colony.cats.map((c) => c.look),
-					["b", "b"],
+					["white", "white"],
 					"an existing cat should change coat",
 				);
 				assert.deepEqual(
 					colony.cats.map((c) => (viewOf(c).frame as { look: string }).look),
-					["b", "b"],
+					["white", "white"],
 					"the new coat should be drawn without waiting for a frame step",
-				);
-			});
-
-			it("lets one cat wear its own palette while the rest take turns", () => {
-				const colony = new Colony(fakeHost(["a", "b", "c"]));
-				colony.sync(
-					makeSettings({ count: 3, catPalettes: ["", "a"] }),
-					[],
-					makeBounds(),
-				);
-				assert.deepEqual(
-					colony.cats.map((c) => c.look),
-					["a", "a", "c"],
 				);
 			});
 		});
 
 		it("resizes the cats it already had", () => {
 			const colony = new Colony(fakeHost());
-			colony.sync(makeSettings({ count: 2 }), [], makeBounds());
+			colony.sync(makeSettings({ cats: makeCats(2) }), [], makeBounds());
 			colony.sync(
-				makeSettings({ count: 2, catSizes: [64, 64] }),
+				makeSettings({ cats: makeCats(2, [{ size: 64 }, { size: 64 }]) }),
 				[],
 				makeBounds(),
 			);
@@ -461,7 +537,7 @@ describe("Colony", () => {
 			const colony = new Colony(fakeHost());
 			const icons = [makeIcon(0, 40)];
 			colony.sync(
-				makeSettings({ count: 2, catSizes: [0, 72] }),
+				makeSettings({ cats: makeCats(2, [{}, { size: 72 }]) }),
 				icons,
 				makeBounds(),
 			);
@@ -469,8 +545,8 @@ describe("Colony", () => {
 				colony.cats.map((c) => c.iconSize),
 				[40, 72],
 			);
-			// And back to Auto again.
-			colony.sync(makeSettings({ count: 2 }), icons, makeBounds());
+			// And back to normal again.
+			colony.sync(makeSettings({ cats: makeCats(2) }), icons, makeBounds());
 			assert.deepEqual(
 				colony.cats.map((c) => c.iconSize),
 				[40, 40],
@@ -483,7 +559,7 @@ describe("Colony", () => {
 			// The one thing that proves the world was plumbed through: floorY
 			// arrives from the platform and ends up under the cats' feet.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 3 });
+			const settings = makeSettings({ cats: makeCats(3) });
 			colony.sync(settings, [], makeBounds());
 			colony.update(1 / 30, makeWorld(), settings);
 
@@ -493,7 +569,7 @@ describe("Colony", () => {
 
 		it("keeps them inside the roam range", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2, sleepAfter: 0 });
+			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 0 });
 			const world = makeWorld({ roam: { min: 400, max: 700 } });
 			colony.sync(settings, [], world);
 
@@ -508,7 +584,7 @@ describe("Colony", () => {
 
 		it("chases a pointer near the floor", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 1, sleepAfter: 0 });
+			const settings = makeSettings({ cats: makeCats(1), sleepAfter: 0 });
 			colony.sync(settings, [], makeBounds());
 			colony.cats[0].x = 100;
 
@@ -523,7 +599,7 @@ describe("Colony", () => {
 
 		it("keeps a cat's own size when the dock turns up late", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2, catSizes: [0, 72] });
+			const settings = makeSettings({ cats: makeCats(2, [{}, { size: 72 }]) });
 			colony.sync(settings, [], makeBounds());
 			assert.deepEqual(
 				colony.cats.map((c) => c.iconSize),
@@ -534,7 +610,7 @@ describe("Colony", () => {
 			assert.deepEqual(
 				colony.cats.map((c) => c.iconSize),
 				[56, 72],
-				"only the Auto cat should follow the dock",
+				"only the normal cat should follow the dock",
 			);
 		});
 
@@ -542,7 +618,7 @@ describe("Colony", () => {
 			// Regression territory: the colony starts before the dock exists, so
 			// the size it picked at sync time has to be revisited every tick.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2 });
+			const settings = makeSettings({ cats: makeCats(2) });
 			colony.sync(settings, [], makeBounds());
 			assert.equal(colony.cats[0].iconSize, 40, "the fallback size");
 
@@ -559,7 +635,11 @@ describe("Colony", () => {
 			// neighbours has to be the live colony, or they stack on one pixel.
 			const colony = new Colony(fakeHost());
 			// attraction 0 so the pointer pulls nobody anywhere.
-			const settings = makeSettings({ count: 2, sleepAfter: 0, attraction: 0 });
+			const settings = makeSettings({
+				cats: makeCats(2),
+				sleepAfter: 0,
+				attraction: 0,
+			});
 			const world = makeWorld();
 
 			withRandom([0.049], () => {
@@ -590,7 +670,7 @@ describe("Colony", () => {
 		it("shows the cats the icons, so they have something to claw", () => {
 			const colony = new Colony(fakeHost());
 			const settings = makeSettings({
-				count: 1,
+				cats: makeCats(1),
 				attraction: 0,
 				sleepAfter: 0,
 			});
@@ -613,7 +693,7 @@ describe("Colony", () => {
 		it("lets the cats play only when cats-play is on", () => {
 			const played = (social: boolean): boolean => {
 				const colony = new Colony(fakeHost());
-				const settings = makeSettings({ count: 2, social });
+				const settings = makeSettings({ cats: makeCats(2), social });
 				const world = makeWorld();
 				let any = false;
 				withRandom([0], () => {
@@ -635,7 +715,7 @@ describe("Colony", () => {
 		it("starts games more often at a higher play frequency", () => {
 			const played = (playFrequency: number): boolean => {
 				const colony = new Colony(fakeHost());
-				const settings = makeSettings({ count: 2, playFrequency });
+				const settings = makeSettings({ cats: makeCats(2), playFrequency });
 				let any = false;
 				// 0.005 per tick: a game at level 10 (0.4/s), never at 1 (0.04/s).
 				withRandom([0.005], () => {
@@ -664,7 +744,10 @@ describe("Colony", () => {
 
 	describe("allAsleep", () => {
 		/** Run until every cat has nodded off, with the pointer long gone. */
-		function sleep(colony: Colony, settings = makeSettings({ count: 2 })) {
+		function sleep(
+			colony: Colony,
+			settings = makeSettings({ cats: makeCats(2) }),
+		) {
 			const world = makeWorld({
 				pointer: { x: -5000, y: -5000, idleTime: 60 },
 			});
@@ -674,7 +757,7 @@ describe("Colony", () => {
 
 		it("is false while anything is still awake", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2 });
+			const settings = makeSettings({ cats: makeCats(2) });
 			colony.sync(settings, [], makeBounds());
 			assert.equal(colony.allAsleep(settings), false);
 		});
@@ -682,7 +765,7 @@ describe("Colony", () => {
 		it("is true once every cat is asleep", () => {
 			// This is what drops the tick to 4Hz.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2, sleepAfter: 1 });
+			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 1 });
 			colony.sync(settings, [], makeBounds());
 			sleep(colony, settings);
 
@@ -695,7 +778,7 @@ describe("Colony", () => {
 
 		it("is false when one cat is still up", () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2, sleepAfter: 1 });
+			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 1 });
 			colony.sync(settings, [], makeBounds());
 			sleep(colony, settings);
 			colony.cats[1].state = State.IDLE;
@@ -706,7 +789,7 @@ describe("Colony", () => {
 		it("is false when sleeping is switched off", () => {
 			// sleepAfter 0 means they never nap, so the tick must stay awake.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 2, sleepAfter: 1 });
+			const settings = makeSettings({ cats: makeCats(2), sleepAfter: 1 });
 			colony.sync(settings, [], makeBounds());
 			sleep(colony, settings);
 
@@ -725,7 +808,7 @@ describe("Colony", () => {
 		it("takes every cat and its view with it", () => {
 			const host = fakeHost();
 			const colony = new Colony(host);
-			colony.sync(makeSettings({ count: 3 }), [], makeBounds());
+			colony.sync(makeSettings({ cats: makeCats(3) }), [], makeBounds());
 
 			colony.destroy();
 
@@ -739,10 +822,10 @@ describe("Colony", () => {
 			// out afresh rather than remembered from the last run.
 			const host = fakeHost();
 			const colony = new Colony(host);
-			colony.sync(makeSettings({ count: 2 }), [], makeBounds());
+			colony.sync(makeSettings({ cats: makeCats(2) }), [], makeBounds());
 			colony.destroy();
 
-			const settings = makeSettings({ count: 2 });
+			const settings = makeSettings({ cats: makeCats(2) });
 			colony.sync(settings, [], makeBounds());
 			const icons = [64, 64].map((n) => ({ ...makeIcon(0), logicalSize: n }));
 			colony.update(1 / 30, makeWorld({ icons }), settings);
@@ -753,7 +836,7 @@ describe("Colony", () => {
 
 		it("is safe to call twice", () => {
 			const colony = new Colony(fakeHost());
-			colony.sync(makeSettings({ count: 2 }), [], makeBounds());
+			colony.sync(makeSettings({ cats: makeCats(2) }), [], makeBounds());
 			colony.destroy();
 			assert.doesNotThrow(() => colony.destroy());
 		});
@@ -784,7 +867,7 @@ describe("Colony", () => {
 			const host = fakeHost();
 			const colony = new Colony(host);
 			colony.sync(
-				makeSettings({ count: 2, beds: 2, scratchers: 1 }),
+				makeSettings({ cats: makeCats(2), beds: 2, scratchers: 1 }),
 				[],
 				makeBounds(),
 			);
@@ -891,16 +974,24 @@ describe("Colony", () => {
 			// A cat's claimed bed is an object reference; rebuilding the props
 			// on every settings change would evict it for no reason.
 			const colony = new Colony(fakeHost());
-			colony.sync(makeSettings({ beds: 1, count: 1 }), [], makeBounds());
+			colony.sync(
+				makeSettings({ beds: 1, cats: makeCats(1) }),
+				[],
+				makeBounds(),
+			);
 			const [bed] = colony.props;
-			colony.sync(makeSettings({ beds: 1, count: 2 }), [], makeBounds());
+			colony.sync(
+				makeSettings({ beds: 1, cats: makeCats(2) }),
+				[],
+				makeBounds(),
+			);
 			assert.equal(colony.props[0], bed);
 		});
 
 		it("rocks a post while a cat claws it", () => {
 			const colony = new Colony(fakeHost());
 			const settings = makeSettings({
-				count: 1,
+				cats: makeCats(1),
 				scratchers: 1,
 				attraction: 0,
 				sleepAfter: 0,
@@ -1081,7 +1172,7 @@ describe("Colony", () => {
 
 			it("rubbing the pointer over a bowl fills it", () => {
 				const colony = new Colony(fakeHost());
-				const settings = makeSettings({ count: 0, bowls: 1 });
+				const settings = makeSettings({ cats: [], bowls: 1 });
 				const world = makeWorld();
 				colony.sync(settings, [], world);
 				const [bowl] = colony.bowls;
@@ -1102,7 +1193,7 @@ describe("Colony", () => {
 
 			it("does not fill a bowl the pointer merely passes over", () => {
 				const colony = new Colony(fakeHost());
-				const settings = makeSettings({ count: 0, bowls: 1 });
+				const settings = makeSettings({ cats: [], bowls: 1 });
 				const world = makeWorld();
 				colony.sync(settings, [], world);
 				const [bowl] = colony.bowls;
@@ -1121,7 +1212,11 @@ describe("Colony", () => {
 
 			it("frees the bowl when a cat is removed", () => {
 				const colony = new Colony(fakeHost());
-				const settings = makeSettings({ count: 1, bowls: 1, sleepAfter: 0 });
+				const settings = makeSettings({
+					cats: makeCats(1),
+					bowls: 1,
+					sleepAfter: 0,
+				});
 				const world = makeWorld();
 				colony.sync(settings, [], world);
 				const [cat] = colony.cats;
@@ -1132,7 +1227,7 @@ describe("Colony", () => {
 				assert.equal(cat.state, State.EAT, `${cat.state} at ${cat.x}`);
 				assert.equal(bowl.eater, cat);
 
-				colony.sync({ ...settings, count: 0 }, [], world);
+				colony.sync({ ...settings, cats: [] }, [], world);
 				assert.equal(colony.bowls[0], bowl, "the bowl itself stays");
 				assert.equal(bowl.eater, null);
 			});
@@ -1153,7 +1248,11 @@ describe("Colony", () => {
 		it("lets a cat sleep in a bed", () => {
 			// End to end: the bed the colony made is the one the cat finds.
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count: 1, beds: 1, sleepAfter: 1 });
+			const settings = makeSettings({
+				cats: makeCats(1),
+				beds: 1,
+				sleepAfter: 1,
+			});
 			const world = makeWorld({
 				pointer: { x: -5000, y: -5000, idleTime: 60 },
 			});
@@ -1168,7 +1267,7 @@ describe("Colony", () => {
 
 	describe("the mouse", () => {
 		const every10s = () =>
-			makeSettings({ count: 1, mouseInterval: 10, sleepAfter: 0 });
+			makeSettings({ cats: makeCats(1), mouseInterval: 10, sleepAfter: 0 });
 
 		function tick(colony: Colony, settings = every10s(), seconds = 1) {
 			const world = makeWorld();
@@ -1179,7 +1278,7 @@ describe("Colony", () => {
 		it("never appears when visits are switched off", () => {
 			const host = fakeHost();
 			const colony = new Colony(host);
-			const settings = makeSettings({ count: 1, mouseInterval: 0 });
+			const settings = makeSettings({ cats: makeCats(1), mouseInterval: 0 });
 			colony.sync(settings, [], makeBounds());
 			tick(colony, settings, 60);
 			assert.equal(colony.mouse, null);
@@ -1257,7 +1356,7 @@ describe("Colony", () => {
 			});
 			assert.ok(colony.mouse);
 			colony.sync(
-				makeSettings({ count: 1, mouseInterval: 0 }),
+				makeSettings({ cats: makeCats(1), mouseInterval: 0 }),
 				[],
 				makeBounds(),
 			);
@@ -1285,7 +1384,7 @@ describe("Colony", () => {
 		it("wakes a sleeping colony", () => {
 			const colony = new Colony(fakeHost());
 			const settings = makeSettings({
-				count: 2,
+				cats: makeCats(2),
 				mouseInterval: 10,
 				sleepAfter: 1,
 			});
@@ -1329,7 +1428,11 @@ describe("Colony", () => {
 		const floorY = 900;
 		const colonyWith = (xs: number[], size = 48) => {
 			const colony = new Colony(fakeHost());
-			colony.sync(makeSettings({ count: xs.length }), [], makeBounds());
+			colony.sync(
+				makeSettings({ cats: makeCats(xs.length) }),
+				[],
+				makeBounds(),
+			);
 			colony.cats.forEach((cat, i) => {
 				cat.x = xs[i];
 				cat.size = size;
@@ -1362,7 +1465,7 @@ describe("Colony", () => {
 	it("marks only the cat under the pointer as hovered", () => {
 		const host = fakeHost();
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 2 });
+		const settings = makeSettings({ cats: makeCats(2) });
 		colony.sync(settings, [], makeBounds());
 		colony.cats[0].x = 400;
 		colony.cats[1].x = 700;
@@ -1380,7 +1483,7 @@ describe("Colony", () => {
 	it("shows a hovered cat's name from the settings", () => {
 		const host = fakeHost();
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1, catNames: ["Miso"] });
+		const settings = makeSettings({ cats: makeCats(1, [{ name: "Miso" }]) });
 		colony.sync(settings, [], makeBounds());
 		colony.cats[0].x = 400;
 		const world = makeWorld({ pointer: { x: 400, y: 880, idleTime: 0 } });
@@ -1393,7 +1496,7 @@ describe("Colony", () => {
 	it("destroys the label with the colony", () => {
 		const host = fakeHost();
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1 });
+		const settings = makeSettings({ cats: makeCats(1) });
 		colony.sync(settings, [], makeBounds());
 		colony.update(1 / 30, makeWorld(), settings);
 		colony.destroy();
@@ -1404,9 +1507,8 @@ describe("Colony", () => {
 		const host = fakeHost();
 		const colony = new Colony(host);
 		const settings = makeSettings({
-			count: 1,
+			cats: makeCats(1, [{ name: "Miso" }]),
 			sleepAfter: 1,
-			catNames: ["Miso"],
 		});
 		colony.sync(settings, [], makeBounds());
 		colony.cats[0].x = 400;
@@ -1427,7 +1529,11 @@ describe("petting", () => {
 	// One cat, settled; the pointer sits at the cat's height on the floor.
 	function setup() {
 		const colony = new Colony(fakeHost());
-		const settings = makeSettings({ count: 1, sleepAfter: 0, bowls: 0 });
+		const settings = makeSettings({
+			cats: makeCats(1),
+			sleepAfter: 0,
+			bowls: 0,
+		});
 		const world = makeWorld();
 		colony.sync(settings, [], world);
 		for (let i = 0; i < 30; i++) colony.update(1 / 30, world, settings);
@@ -1475,7 +1581,11 @@ describe("rubbing a bowl beside waiting cats", () => {
 	for (const count of [1, 2]) {
 		it(`refills an empty bowl with ${count} hungry cat(s) asking beside it`, () => {
 			const colony = new Colony(fakeHost());
-			const settings = makeSettings({ count, bowls: 1, sleepAfter: 0 });
+			const settings = makeSettings({
+				cats: makeCats(count),
+				bowls: 1,
+				sleepAfter: 0,
+			});
 			const world = makeWorld();
 			colony.sync(settings, [], world);
 			const [bowl] = colony.bowls;
@@ -1529,10 +1639,10 @@ describe("Christmas", () => {
 		host.date = CHRISTMAS;
 		const colony = new Colony(host);
 		const settings = makeSettings({
-			count: 2,
-			catPalettes: ["custom"],
-			catCoats: ["plain #112233 #445566 #778899"],
-			catAccessories: ["", "bow #00ff00"],
+			cats: makeCats(2, [
+				{ fur: "custom", coat: "plain #112233 #445566 #778899" },
+				{ accessory: "bow #00ff00" },
+			]),
 		});
 		colony.sync(settings, [], null);
 		assert.deepEqual(
@@ -1562,7 +1672,7 @@ describe("Christmas", () => {
 		const host = fakeHost();
 		host.date = new Date(2026, 10, 30, 23, 59);
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1 });
+		const settings = makeSettings({ cats: makeCats(1) });
 		colony.sync(settings, [], makeBounds());
 		assert.deepEqual(hatted(colony), [false]);
 		host.date = new Date(2026, 11, 1);
@@ -1579,7 +1689,7 @@ describe("Christmas", () => {
 		const host = fakeHost();
 		host.date = CHRISTMAS;
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1, christmasSnow: false });
+		const settings = makeSettings({ cats: makeCats(1), christmasSnow: false });
 		colony.sync(settings, [], makeBounds());
 		tick(colony, settings, 5);
 		assert.deepEqual(hatted(colony), [true]);
@@ -1590,7 +1700,7 @@ describe("Christmas", () => {
 		const host = fakeHost();
 		host.date = CHRISTMAS;
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1, christmasHats: false });
+		const settings = makeSettings({ cats: makeCats(1), christmasHats: false });
 		colony.sync(settings, [], makeBounds());
 		tick(colony, settings, 5);
 		assert.deepEqual(hatted(colony), [false]);
@@ -1601,7 +1711,7 @@ describe("Christmas", () => {
 		const host = fakeHost();
 		host.date = CHRISTMAS;
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1, mouseInterval: 0 });
+		const settings = makeSettings({ cats: makeCats(1), mouseInterval: 0 });
 		colony.sync(settings, [], makeBounds());
 		tick(colony, settings, 5);
 		const [cat] = colony.cats;
@@ -1622,7 +1732,7 @@ describe("Christmas", () => {
 		const host = fakeHost();
 		host.date = CHRISTMAS;
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1 });
+		const settings = makeSettings({ cats: makeCats(1) });
 		colony.sync(settings, [], makeBounds());
 		tick(colony, settings, 2);
 		colony.destroy();
@@ -1637,7 +1747,7 @@ describe("New Year", () => {
 		const host = fakeHost();
 		host.date = date;
 		const colony = new Colony(host);
-		const settings = makeSettings({ count: 1, ...over });
+		const settings = makeSettings({ cats: makeCats(1), ...over });
 		colony.sync(settings, [], makeBounds());
 		const tick = (seconds: number, idleTime = 0) => {
 			const world = makeWorld({ pointer: { x: -5000, y: -5000, idleTime } });

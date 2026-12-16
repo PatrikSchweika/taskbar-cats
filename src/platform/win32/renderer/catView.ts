@@ -57,6 +57,10 @@ export class DomCatView implements CatView {
 		this.element.style.transform = `translate(${x}px, ${y}px) scaleX(${facing})`;
 	}
 
+	raise(): void {
+		this.element.parentElement?.appendChild(this.element);
+	}
+
 	destroy(): void {
 		this.element.remove();
 	}

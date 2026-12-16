@@ -74,10 +74,6 @@ export class WebSpriteSet implements SpriteSource {
 		return new WebSpriteSet(table);
 	}
 
-	get palettes(): readonly string[] {
-		return this._table.palettes;
-	}
-
 	wear(looks: readonly Look[]): void {
 		this._wardrobe.wear(looks);
 	}

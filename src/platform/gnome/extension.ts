@@ -13,6 +13,7 @@ import {
 	resetAllPositions,
 } from "../../core/arrange.js";
 import { SCRATCH_SECONDS } from "../../core/cat.js";
+import { CATS_KEY } from "../../core/cats.js";
 import {
 	ACTIVE_INTERVAL_MS,
 	type Bounds,
@@ -24,22 +25,19 @@ import {
 import {
 	ARRANGE_KEY,
 	BOOL_SETTINGS,
-	CAT_SIZES_KEY,
 	CHOICE_SETTINGS,
 	defaultSettings,
 	HOTKEY_KEY,
 	INT_SETTINGS,
-	normalizeCatSizes,
 	normalizeChoice,
 	normalizeHotkey,
 	normalizePositions,
-	normalizeStringList,
 	POSITION_SETTINGS,
 	type Settings,
-	STRING_LIST_SETTINGS,
 } from "../../core/config.js";
 import { ArrangeBar } from "./arrangeBar.js";
 import { CatLayer } from "./catLayer.js";
+import { loadCats } from "./cats.js";
 import { DockTracker, iconActor } from "./dockTracker.js";
 import { IconWiggler } from "./iconWiggle.js";
 import { SpriteSet } from "./sprites.js";
@@ -251,6 +249,7 @@ export default class TaskbarCatsExtension extends Extension {
 	private _readConfig(rt: Runtime): void {
 		const s = rt.settings;
 		const cfg = defaultSettings();
+		cfg.cats = loadCats(s);
 		for (const [name, spec] of Object.entries(INT_SETTINGS))
 			(cfg as unknown as Record<string, number>)[name] = s.get_int(spec.key);
 		for (const [name, spec] of Object.entries(BOOL_SETTINGS))
@@ -266,13 +265,6 @@ export default class TaskbarCatsExtension extends Extension {
 			(cfg as unknown as Record<string, number[]>)[name] = normalizePositions(
 				s.get_value(spec.key).deepUnpack<number[]>(),
 			);
-		for (const [name, spec] of Object.entries(STRING_LIST_SETTINGS))
-			(cfg as unknown as Record<string, string[]>)[name] = normalizeStringList(
-				s.get_strv(spec.key),
-			);
-		cfg.catSizes = normalizeCatSizes(
-			s.get_value(CAT_SIZES_KEY).deepUnpack<number[]>(),
-		);
 		cfg.toggleHotkey = normalizeHotkey(s.get_strv(HOTKEY_KEY));
 		this._cfg = cfg;
 	}
@@ -282,7 +274,7 @@ export default class TaskbarCatsExtension extends Extension {
 		if (!rt || this._savingPositions) return;
 		this._readConfig(rt);
 		if (
-			key === INT_SETTINGS.count.key ||
+			key === CATS_KEY ||
 			key === INT_SETTINGS.beds.key ||
 			key === INT_SETTINGS.scratchers.key ||
 			key === INT_SETTINGS.bowls.key ||
@@ -290,14 +282,9 @@ export default class TaskbarCatsExtension extends Extension {
 			key === POSITION_SETTINGS.bedPositions.key ||
 			key === POSITION_SETTINGS.scratcherPositions.key ||
 			key === POSITION_SETTINGS.bowlPositions.key ||
-			key === STRING_LIST_SETTINGS.catPalettes.key ||
-			key === STRING_LIST_SETTINGS.catCoats.key ||
-			key === STRING_LIST_SETTINGS.catAccessories.key ||
-			key === STRING_LIST_SETTINGS.catTails.key ||
 			key === CHOICE_SETTINGS.season.key ||
 			key === BOOL_SETTINGS.christmasHats.key ||
-			key === BOOL_SETTINGS.newYearHats.key ||
-			key === CAT_SIZES_KEY
+			key === BOOL_SETTINGS.newYearHats.key
 		) {
 			this._syncCats(rt);
 			// A count change rebuilds the props; a drag on one that's gone

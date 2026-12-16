@@ -14,9 +14,8 @@ const SVG = '<svg><g class="B" fill="#000000"></g></svg>';
 
 const dressed = (accessory: string): Look =>
 	resolveCatLook(
-		makeSettings({ catAccessories: [accessory] }),
-		0,
-		MANIFEST.palettes,
+		{ fur: "black", coat: "", tail: "", accessory },
+		makeSettings(),
 		null,
 	);
 const BARE = dressed("");

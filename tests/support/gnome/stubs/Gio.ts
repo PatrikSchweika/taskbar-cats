@@ -120,8 +120,9 @@ export class Settings {
 	get_strv(key: string): string[] {
 		return (this.values[key] as string[]) ?? [];
 	}
-	set_strv(key: string, value: string[]): void {
-		this.values[key] = value;
+	set_strv(key: string, value: string[]): boolean {
+		this.__change(key, value);
+		return true;
 	}
 	/** Just enough GLib.Variant to `deepUnpack()` an array key. */
 	get_value(key: string): { deepUnpack<T>(): T } {

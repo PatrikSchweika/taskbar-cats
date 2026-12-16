@@ -3,8 +3,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+	type CatRecord,
+	decodeCats,
+	encodeCats,
+} from "../../../src/core/cats.ts";
 import { ACTIVE_INTERVAL_MS } from "../../../src/core/colony.ts";
 import TaskbarCatsExtension from "../../../src/extension.ts";
+import { makeCats } from "../../support/core/harness.ts";
 import {
 	makeDock,
 	pressOn,
@@ -33,6 +39,7 @@ const METADATA = JSON.parse(
 ) as ConstructorParameters<typeof TaskbarCatsExtension>[0];
 
 const DEFAULTS: Record<string, unknown> = {
+	cats: [],
 	"cat-count": 3,
 	"max-speed": 160,
 	"mouse-attraction": 60,
@@ -80,6 +87,18 @@ function enableExtension(over: Record<string, unknown> = {}): Harness {
 	ext.enable();
 	Gio.__finishReads();
 	return { ext, settings };
+}
+
+/** Change the first cats, as the settings window would. */
+function changeCats(
+	settings: Settings,
+	...changes: Partial<CatRecord>[]
+): void {
+	const cats = decodeCats(settings.get_strv("cats")) as CatRecord[];
+	settings.set_strv(
+		"cats",
+		encodeCats(cats.map((cat, i) => ({ ...cat, ...changes[i] }))),
+	);
 }
 
 /** Everything parented into the overlay, back to front. */
@@ -229,15 +248,22 @@ describe("TaskbarCatsExtension", () => {
 		it("adds and removes cats live", () => {
 			const { settings } = enableExtension({ "cat-count": 2 });
 			assert.equal(catActors().length, 2);
-			settings.__change("cat-count", 5);
+			settings.set_strv("cats", encodeCats(makeCats(5)));
 			assert.equal(catActors().length, 5);
-			settings.__change("cat-count", 1);
+			settings.set_strv("cats", encodeCats(makeCats(1)));
 			assert.equal(catActors().length, 1);
+		});
+
+		it("makes the cats again if they are reset while it runs", () => {
+			const { settings } = enableExtension({ "cat-count": 2 });
+			settings.__change("cats", []);
+			assert.equal((settings.values.cats as string[]).length, 2);
+			assert.equal(catActors().length, 2);
 		});
 
 		it("applies a pinned cat size", () => {
 			const { settings } = enableExtension();
-			settings.__change("cat-sizes", [72, 72, 72]);
+			changeCats(settings, { size: 72 }, { size: 72 }, { size: 72 });
 			tick(2);
 			for (const cat of catActors())
 				assert.equal((cat as { icon_size: number }).icon_size, 72);
@@ -308,7 +334,7 @@ describe("TaskbarCatsExtension", () => {
 		it("gives one cat its own size, live", () => {
 			const { settings } = enableExtension({ "cat-count": 2 });
 			tick(2);
-			settings.__change("cat-sizes", [72]);
+			changeCats(settings, { size: 72 });
 			tick(2);
 			const sizes = catActors().map(
 				(c) => (c as { icon_size: number }).icon_size,
@@ -321,7 +347,7 @@ describe("TaskbarCatsExtension", () => {
 				"cat-count": 2,
 				"cat-palettes": ["black", "black"],
 			});
-			settings.__change("cat-palettes", ["black", "siamese"]);
+			changeCats(settings, {}, { fur: "siamese" });
 			await __finishIO();
 			tick(2);
 			const worn = catActors().map((c) =>
@@ -340,11 +366,11 @@ describe("TaskbarCatsExtension", () => {
 					(catActors()[0] as unknown as { gicon: { path: string } }).gicon.path,
 				);
 			const before = shown();
-			settings.__change("cat-tails", ["fluffy"]);
+			changeCats(settings, { tail: "fluffy" });
 			await __finishIO();
 			tick(10);
 			assert.match(shown(), /\+fluffy\//);
-			settings.__change("cat-tails", [""]);
+			changeCats(settings, { tail: "" });
 			await __finishIO();
 			tick(10);
 			assert.equal(
@@ -361,8 +387,7 @@ describe("TaskbarCatsExtension", () => {
 			});
 			await __finishIO();
 			tick(2);
-			settings.__change("cat-palettes", ["custom"]);
-			settings.__change("cat-accessories", ["collar #00ff00"]);
+			changeCats(settings, { fur: "custom", accessory: "collar #00ff00" });
 			settings.__change("season", "christmas");
 			const shown = () =>
 				String(
@@ -425,11 +450,11 @@ describe("TaskbarCatsExtension", () => {
 			assert.deepEqual(testEnv().loggedErrors, []);
 		});
 
-		it("matches the dock's logical icon size when set to auto", () => {
+		it("matches the dock's logical icon size at normal size", () => {
 			// Regression: measuring the icon's stage height made cats
 			// scale-factor times too big on HiDPI.
 			resetEnv(2);
-			enableExtension({ "cat-sizes": [0] });
+			enableExtension();
 			tick(2);
 			for (const cat of catActors())
 				assert.equal((cat as { icon_size: number }).icon_size, 48);
@@ -855,7 +880,7 @@ describe("TaskbarCatsExtension", () => {
 
 		it("keeps the toolbar in front of cats added after it", () => {
 			const { settings } = arranging();
-			settings.__change("cat-count", 3);
+			settings.set_strv("cats", encodeCats(makeCats(3)));
 			tick();
 			assert.equal(layerChildren().at(-1), arrangeBar());
 		});

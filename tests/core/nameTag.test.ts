@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Cat } from "../../src/core/cat.ts";
-import { resolveCatName } from "../../src/core/colony.ts";
 import { NAME_TAG_GAP, NameTag, tagText } from "../../src/core/nameTag.ts";
 import {
 	FakeCatView,
@@ -17,6 +16,8 @@ function makeCat(x = 400, index = 0): Cat {
 		look: "tabby-orange",
 		size: 48,
 		x,
+		id: `cat-${index + 1}`,
+		name: `Cat ${index + 1}`,
 		index,
 	});
 }
@@ -41,15 +42,6 @@ describe("tagText", () => {
 	});
 	it("shows markup literally", () => {
 		assert.equal(tagText("<b>&amp;</b>"), "<b>&amp;</b>");
-	});
-});
-
-describe("resolveCatName", () => {
-	it("uses the cat's name, trimmed, or Cat N", () => {
-		const s = makeSettings({ catNames: ["  Miso ", ""] });
-		assert.equal(resolveCatName(s, 0), "Miso");
-		assert.equal(resolveCatName(s, 1), "Cat 2");
-		assert.equal(resolveCatName(s, 4), "Cat 5");
 	});
 });
 

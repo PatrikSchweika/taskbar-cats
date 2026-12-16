@@ -3,23 +3,20 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { CAT_NAMES, CATS_KEY, LEGACY_CAT_KEYS } from "../../src/core/cats.ts";
 import {
 	ARRANGE_KEY,
 	AUTO_POSITION,
 	BOOL_SETTINGS,
-	CAT_SIZES_KEY,
 	CHOICE_SETTINGS,
 	DEFAULT_HOTKEY,
 	defaultSettings,
 	HOTKEY_KEY,
 	INT_SETTINGS,
-	normalizeCatSizes,
 	normalizeHotkey,
 	normalizePositions,
 	normalizeSettings,
-	normalizeStringList,
 	POSITION_SETTINGS,
-	STRING_LIST_SETTINGS,
 	toStorage,
 } from "../../src/core/config.ts";
 
@@ -117,20 +114,15 @@ describe("settings", () => {
 			});
 		}
 
-		for (const [name, spec] of Object.entries(STRING_LIST_SETTINGS)) {
-			it(`${spec.key} (${name}) is a string list defaulting to empty`, () => {
-				const key = schema.get(spec.key);
-				assert.ok(key, `${spec.key} is missing from the schema`);
-				assert.equal(key.type, "as");
-				assert.equal(key.default, "[]");
-			});
-		}
+		it("cats is a string list defaulting to empty", () => {
+			assert.equal(schema.get(CATS_KEY)?.type, "as");
+			assert.equal(schema.get(CATS_KEY)?.default, "[]");
+		});
 
-		it(`${CAT_SIZES_KEY} is an integer list defaulting to empty`, () => {
-			const key = schema.get(CAT_SIZES_KEY);
-			assert.ok(key, `${CAT_SIZES_KEY} is missing from the schema`);
-			assert.equal(key.type, "ai");
-			assert.equal(key.default, "[]");
+		it("keeps every replaced per-cat key, to convert from", () => {
+			for (const key of Object.values(LEGACY_CAT_KEYS))
+				assert.ok(schema.has(key), key);
+			assert.equal(schema.get(LEGACY_CAT_KEYS.count)?.default, "3");
 		});
 
 		it(`${HOTKEY_KEY} is a string list defaulting to ${DEFAULT_HOTKEY}`, () => {
@@ -157,13 +149,13 @@ describe("settings", () => {
 			// Windows.
 			const known = new Set<string>([
 				ARRANGE_KEY,
-				CAT_SIZES_KEY,
+				CATS_KEY,
+				...Object.values(LEGACY_CAT_KEYS),
 				HOTKEY_KEY,
 				...Object.values(INT_SETTINGS).map((s) => s.key),
 				...Object.values(BOOL_SETTINGS).map((s) => s.key),
 				...Object.values(CHOICE_SETTINGS).map((s) => s.key),
 				...Object.values(POSITION_SETTINGS).map((s) => s.key),
-				...Object.values(STRING_LIST_SETTINGS).map((s) => s.key),
 			]);
 			const unknown = [...schema.keys()].filter((k) => !known.has(k));
 			assert.deepEqual(unknown, [], "schema keys missing from core/config");
@@ -183,9 +175,9 @@ describe("settings", () => {
 		it("clamps numbers into range instead of trusting the file", () => {
 			// The Windows config is hand-editable, and a 10000px/s cat would
 			// leave the screen entirely.
-			const s = normalizeSettings({ "max-speed": 99999, "cat-count": 0 });
+			const s = normalizeSettings({ "max-speed": 99999, "bed-count": -1 });
 			assert.equal(s.maxSpeed, INT_SETTINGS.maxSpeed.max);
-			assert.equal(s.count, INT_SETTINGS.count.min);
+			assert.equal(s.beds, INT_SETTINGS.beds.min);
 		});
 
 		it("falls back on the wrong type rather than passing NaN through", () => {
@@ -198,7 +190,16 @@ describe("settings", () => {
 		});
 
 		it("rounds a fractional count", () => {
-			assert.equal(normalizeSettings({ "cat-count": 3.7 }).count, 4);
+			assert.equal(normalizeSettings({ "bed-count": 3.7 }).beds, 4);
+		});
+
+		it("reads the cats, or makes them from the old settings", () => {
+			const s = normalizeSettings({ "cat-count": 2, "cat-names": ["Bean"] });
+			assert.deepEqual(
+				s.cats.map((c) => c.name),
+				["Bean", CAT_NAMES[0]],
+			);
+			assert.deepEqual(normalizeSettings(toStorage(s)).cats, s.cats);
 		});
 
 		it("round-trips through storage", () => {
@@ -248,55 +249,6 @@ describe("settings", () => {
 				assert.deepEqual(s.bedPositions, [20]);
 				assert.deepEqual(s.scratcherPositions, [80, 90]);
 				assert.deepEqual(s.bowlPositions, [50]);
-			});
-		});
-
-		describe("per-cat lists", () => {
-			it("default to empty, meaning every cat is on Auto", () => {
-				const s = defaultSettings();
-				assert.deepEqual(s.catPalettes, []);
-				assert.deepEqual(s.catNames, []);
-				assert.deepEqual(s.catSizes, []);
-			});
-
-			it("keeps a string list index for index, blanking junk", () => {
-				// The index is the cat number, so junk must not shift the rest.
-				assert.deepEqual(normalizeStringList(["a", 7, null, "b"]), [
-					"a",
-					"",
-					"",
-					"b",
-				]);
-				assert.deepEqual(normalizeStringList("a,b"), []);
-			});
-
-			it("clamps sizes into range and keeps 0 as Auto", () => {
-				assert.deepEqual(
-					normalizeCatSizes([0, 8, 64, 500, 33.4]),
-					[0, 16, 64, 128, 33],
-				);
-				assert.deepEqual(normalizeCatSizes(["big", null, -5]), [0, 0, 0]);
-				assert.deepEqual(normalizeCatSizes(42), []);
-			});
-
-			it("reads all three from a config", () => {
-				const s = normalizeSettings({
-					"cat-palettes": ["siamese", ""],
-					"cat-names": ["Mochi"],
-					"cat-sizes": [0, 72],
-				});
-				assert.deepEqual(s.catPalettes, ["siamese", ""]);
-				assert.deepEqual(s.catNames, ["Mochi"]);
-				assert.deepEqual(s.catSizes, [0, 72]);
-			});
-
-			it("round-trips through storage", () => {
-				const original = normalizeSettings({
-					"cat-palettes": ["siamese"],
-					"cat-names": ["", "Bean"],
-					"cat-sizes": [0, 72],
-				});
-				assert.deepEqual(normalizeSettings(toStorage(original)), original);
 			});
 		});
 
@@ -362,7 +314,7 @@ describe("season", () => {
 		assert.equal(original.newYearConfetti, false);
 		assert.deepEqual(normalizeSettings(toStorage(original)), original);
 	});
-	it("round-trips through storage with the per-cat coats and accessories", () => {
+	it("round-trips through storage with the cats' coats and accessories", () => {
 		const original = normalizeSettings({
 			season: "christmas",
 			"christmas-snow": false,
@@ -374,8 +326,8 @@ describe("season", () => {
 		});
 		assert.equal(original.christmasSnow, false);
 		assert.equal(original.christmasHats, false);
-		assert.deepEqual(original.catAccessories, ["", "bell #c0392b"]);
-		assert.deepEqual(original.catTails, ["", "long"]);
+		assert.equal(original.cats[1]?.accessory, "bell #c0392b");
+		assert.equal(original.cats[1]?.tail, "long");
 		assert.deepEqual(normalizeSettings(toStorage(original)), original);
 	});
 });

@@ -18,12 +18,22 @@ export class SpritePreview {
 	readonly element: HTMLImageElement;
 	private readonly _sprites: WebSpriteSet;
 	private readonly _animation: string;
+	private readonly _still: boolean;
 	private _look = "";
 	private _index = 0;
 	private _timer: ReturnType<typeof setInterval> | null = null;
 
-	/** @param animation the one to loop, which `sprites` must have. */
-	constructor(sprites: WebSpriteSet, animation: string, size = 48) {
+	/**
+	 * @param animation the one to loop, which `sprites` must have.
+	 * @param still show its first frame and never move.
+	 */
+	constructor(
+		sprites: WebSpriteSet,
+		animation: string,
+		size = 48,
+		still = false,
+	) {
+		this._still = still;
 		this._sprites = sprites;
 		this._animation = animation;
 		const element = document.createElement("img");
@@ -49,7 +59,8 @@ export class SpritePreview {
 		const shouldRun = live.has(this) && !document.hidden;
 		if (shouldRun && !this._timer)
 			this._timer = setInterval(() => {
-				this._index++;
+				// A still one only waits for its look to be composed.
+				if (!this._still) this._index++;
 				this._show();
 			}, PREVIEW_FRAME_MS);
 		else if (!shouldRun && this._timer) {

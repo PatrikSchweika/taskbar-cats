@@ -1,28 +1,16 @@
 /**
  * The settings window, built from the shared settings table.
  *
- * Every row here is generated from INT_SETTINGS and BOOL_SETTINGS, so a new
- * setting appears in this window as soon as it exists in core/config.ts — the
- * same property that makes the GNOME prefs dialog and this one agree on ranges.
+ * The cats come first, with a list and pages of their own. Every other row is
+ * generated from INT_SETTINGS and BOOL_SETTINGS, so a new setting appears in
+ * this window as soon as it exists in core/config.ts — the same property that
+ * makes the GNOME prefs dialog and this one agree on ranges.
  */
 
 import {
-	type Coat,
-	DEFAULT_ACCESSORY_COLOUR,
-	formatCoat,
-	PATTERNS,
-	parseCoat,
-	parseTail,
-	TAILS,
-	type TailName,
-} from "../../../core/coat.js";
-import {
 	AUTO_POSITION,
 	BOOL_SETTINGS,
-	CAT_SIZE_MAX,
-	CAT_SIZE_MIN,
 	CHOICE_SETTINGS,
-	CUSTOM_PALETTE,
 	INT_SETTINGS,
 	type SeasonChoice,
 	type Settings,
@@ -34,20 +22,15 @@ import {
 	hasModifier,
 	parseAccelerator,
 } from "../../../core/hotkey.js";
-import {
-	ACCESSORIES,
-	type AccessoryName,
-	formatAccessory,
-	parseAccessory,
-	resolveCatLook,
-	startingCoat,
-} from "../../../core/looks.js";
 import { currentSeason, SEASON_NAMES, SEASONS } from "../../../core/season.js";
 import {
 	previewAnimation,
 	type SpriteManifest,
 } from "../../../core/sprites.js";
 import type { SettingsDescription } from "../ipc.js";
+import { CatList } from "./catList.js";
+import { dropDown, element, row } from "./dom.js";
+import { GROUPS, groupOf } from "./groups.js";
 import { SpritePreview } from "./preview.js";
 import { WebSpriteSet } from "./sprites.js";
 
@@ -62,7 +45,6 @@ declare const cats: {
 
 /** Human wording for each key, in the order they should appear. */
 const LABELS: Record<string, { title: string; hint?: string }> = {
-	count: { title: "Number of cats" },
 	maxSpeed: { title: "Top speed", hint: "pixels per second" },
 	attraction: {
 		title: "Mouse attraction",
@@ -133,76 +115,14 @@ const LABELS: Record<string, { title: string; hint?: string }> = {
 	},
 };
 
-const PATTERN_LABELS: Record<Coat["pattern"], string> = {
-	plain: "Plain",
-	stripes: "Stripes",
-	points: "Points (siamese)",
-	patches: "Patches (calico)",
-};
-
-const ACCESSORY_LABELS: Record<AccessoryName, string> = {
-	collar: "Collar",
-	bell: "Collar with bell",
-	bow: "Bow tie",
-};
-
-const TAIL_LABELS: Record<TailName, string> = {
-	bobtail: "Bobtail",
-	long: "Long",
-	fluffy: "Fluffy",
-	curled: "Curled",
-};
-
-function element<K extends keyof HTMLElementTagNameMap>(
-	tag: K,
-	className?: string,
-	text?: string,
-): HTMLElementTagNameMap[K] {
-	const node = document.createElement(tag);
-	if (className) node.className = className;
-	if (text !== undefined) node.textContent = text;
-	return node;
-}
-
-/** A drop-down offering `values`, each under its label. */
-function dropDown<T extends string>(
-	values: readonly T[],
-	label: (value: T) => string,
-): HTMLSelectElement {
-	const select = element("select");
-	for (const value of values)
-		select.appendChild(new Option(label(value), value));
-	return select;
-}
-
-function colourInput(): HTMLInputElement {
-	const input = element("input");
-	input.type = "color";
-	return input;
-}
-
-function row(
-	title: string,
-	hint: string | undefined,
-	control: HTMLElement,
-	value?: HTMLElement,
-): HTMLElement {
-	const wrapper = element("div", "row");
-	const text = element("div", "text");
-	text.appendChild(element("div", "title", title));
-	if (hint) text.appendChild(element("div", "hint", hint));
-	wrapper.appendChild(text);
-	const side = element("div", "control");
-	if (value) side.appendChild(value);
-	side.appendChild(control);
-	wrapper.appendChild(side);
-	return wrapper;
-}
-
 async function main(): Promise<void> {
 	const form = document.getElementById("form");
 	const footer = document.getElementById("footer");
-	if (!form || !footer) throw new Error("settings window markup is missing");
+	const home = document.getElementById("home");
+	const stage = document.getElementById("stage");
+	const notice = document.getElementById("notice");
+	if (!form || !footer || !home || !stage || !notice)
+		throw new Error("settings window markup is missing");
 
 	// Main says whether arrange mode is on as soon as the page has loaded,
 	// which can be before the awaits below finish, so listen first.
@@ -216,14 +136,6 @@ async function main(): Promise<void> {
 	const manifest = await cats.manifest();
 	let current = description.settings;
 
-	// The previews need one animation, so they load only that.
-	const { name: previewName, count } = previewAnimation(manifest);
-	const sprites = await WebSpriteSet.load({
-		...manifest,
-		animations: { [previewName]: count },
-		props: {},
-	});
-
 	/** Controls that need updating when settings change elsewhere. */
 	const sync: ((settings: Settings) => void)[] = [];
 
@@ -235,6 +147,44 @@ async function main(): Promise<void> {
 		);
 		form.appendChild(warning);
 	}
+
+	// -- the cats ----------------------------------------------------------
+	// The previews need one animation, so they load only that.
+	const { name: previewName, count } = previewAnimation(manifest);
+	const sprites = await WebSpriteSet.load({
+		...manifest,
+		animations: { [previewName]: count },
+		props: {},
+	});
+	const catList = new CatList({
+		settings: current,
+		home,
+		stage,
+		notice,
+		makePreview: (size, still) =>
+			new SpritePreview(sprites, previewName, size, still),
+		wear: (looks) => sprites.wear(looks),
+		save: (list) => cats.apply({ cats: list }),
+	});
+	form.appendChild(catList.element);
+	sync.push((settings) => catList.load(settings));
+
+	// -- everything else, under its heading --------------------------------
+	const seasonsGroup = element("section", "group");
+	seasonsGroup.appendChild(element("h2", undefined, "Seasons"));
+	form.appendChild(seasonsGroup);
+	const groups = new Map(
+		GROUPS.map((title) => {
+			const group = element("section", "group");
+			group.appendChild(element("h2", undefined, title));
+			form.appendChild(group);
+			return [title, group];
+		}),
+	);
+	const place = (
+		title: (typeof GROUPS)[number],
+		...nodes: HTMLElement[]
+	): void => groups.get(title)?.append(...nodes);
 
 	for (const [name, spec] of Object.entries(INT_SETTINGS)) {
 		const label = LABELS[name] ?? { title: spec.key };
@@ -256,7 +206,7 @@ async function main(): Promise<void> {
 			readout.textContent = value;
 		});
 
-		form.appendChild(row(label.title, label.hint, input, readout));
+		place(groupOf(name), row(label.title, label.hint, input, readout));
 	}
 
 	const boolRow = (
@@ -290,299 +240,18 @@ async function main(): Promise<void> {
 			input.disabled = true;
 			wrapper.classList.add("disabled");
 		}
-		form.appendChild(wrapper);
+		place(groupOf(name), wrapper);
 	}
-
-	// -- each cat ----------------------------------------------------------
-	// One block per cat: a name, a palette or a coat of its own, a tail, an
-	// accessory, a size with an Auto box, and a preview of what that cat will
-	// actually wear. Rebuilt when the count changes; otherwise every settings echo just
-	// refreshes the values.
-	const catRows = (): void => {
-		const section = element("div", "cats");
-		section.appendChild(element("div", "title", "Each cat"));
-		section.appendChild(
-			element(
-				"div",
-				"hint",
-				"Auto matches your taskbar's icon size and takes turns through the fur palettes.",
-			),
-		);
-		const list = element("div", "list");
-		section.appendChild(list);
-		form.appendChild(section);
-
-		interface CatControls {
-			title: HTMLElement;
-			name: HTMLInputElement;
-			palette: HTMLSelectElement;
-			pattern: HTMLSelectElement;
-			fur: HTMLInputElement;
-			markings: HTMLInputElement;
-			eyes: HTMLInputElement;
-			tail: HTMLSelectElement;
-			accessory: HTMLSelectElement;
-			accessoryColour: HTMLInputElement;
-			/** Shown only while they mean something: see `reflect`. */
-			coatRows: HTMLElement[];
-			markingsRow: HTMLElement;
-			accessoryColourRow: HTMLElement;
-			size: HTMLInputElement;
-			sizeReadout: HTMLElement;
-			auto: HTMLInputElement;
-			preview: SpritePreview;
-		}
-		let shownCount = -1;
-		const controls: CatControls[] = [];
-
-		const commit = (): void => {
-			const catNames = [...current.catNames];
-			const catPalettes = [...current.catPalettes];
-			const catCoats = [...current.catCoats];
-			const catAccessories = [...current.catAccessories];
-			const catTails = [...current.catTails];
-			const catSizes = [...current.catSizes];
-			controls.forEach((c, i) => {
-				catNames[i] = c.name.value;
-				catPalettes[i] = c.palette.value;
-				// A coat that is not being worn is kept for when it is again.
-				catCoats[i] =
-					c.palette.value === CUSTOM_PALETTE
-						? formatCoat({
-								pattern: c.pattern.value as Coat["pattern"],
-								fur: c.fur.value,
-								markings: c.markings.value,
-								eyes: c.eyes.value,
-							})
-						: (catCoats[i] ?? "");
-				const accessory = ACCESSORIES.find((a) => a === c.accessory.value);
-				catAccessories[i] = accessory
-					? formatAccessory({
-							name: accessory,
-							colour: c.accessoryColour.value,
-						})
-					: "";
-				catTails[i] = c.tail.value;
-				catSizes[i] = c.auto.checked ? 0 : Number(c.size.value);
-			});
-			for (let k = 0; k < controls.length; k++) {
-				if (catNames[k] === undefined) catNames[k] = "";
-				if (catPalettes[k] === undefined) catPalettes[k] = "";
-				if (catSizes[k] === undefined) catSizes[k] = 0;
-			}
-			cats.apply({
-				catNames,
-				catPalettes,
-				catCoats,
-				catAccessories,
-				catTails,
-				catSizes,
-			});
-		};
-
-		const showCoat = (c: CatControls, coat: Coat): void => {
-			c.pattern.value = coat.pattern;
-			c.fur.value = coat.fur;
-			c.markings.value = coat.markings;
-			c.eyes.value = coat.eyes;
-		};
-
-		const looks = (settings: Settings) => {
-			const season = currentSeason(settings.season, new Date());
-			return controls.map((_, i) =>
-				resolveCatLook(settings, i, description.palettes, season),
-			);
-		};
-
-		const reflect = (c: CatControls, i: number): void => {
-			c.title.textContent = c.name.value.trim() || `Cat ${i + 1}`;
-			c.size.disabled = c.auto.checked;
-			c.sizeReadout.textContent = c.auto.checked ? "auto" : c.size.value;
-			const custom = c.palette.value === CUSTOM_PALETTE;
-			for (const wrapper of c.coatRows) wrapper.hidden = !custom;
-			// A plain cat has no markings to colour.
-			c.markingsRow.hidden = !custom || c.pattern.value === "plain";
-			c.accessoryColourRow.hidden = !c.accessory.value;
-		};
-
-		const render = (settings: Settings): void => {
-			if (settings.count !== shownCount) {
-				shownCount = settings.count;
-				for (const c of controls) c.preview.destroy();
-				list.textContent = "";
-				controls.length = 0;
-				for (let i = 0; i < settings.count; i++) {
-					const block = element("div", "cat");
-					const preview = new SpritePreview(sprites, previewName);
-					block.appendChild(preview.element);
-
-					const title = element("div", "title");
-					block.appendChild(title);
-
-					const name = element("input");
-					name.type = "text";
-					name.placeholder = `Cat ${i + 1}`;
-					name.maxLength = 24;
-					block.appendChild(row("Name", undefined, name));
-
-					const palette = element("select");
-					palette.appendChild(new Option("Auto", ""));
-					for (const p of description.palettes)
-						palette.appendChild(new Option(p, p));
-					palette.appendChild(new Option("Custom", CUSTOM_PALETTE));
-					block.appendChild(row("Fur palette", undefined, palette));
-
-					const pattern = dropDown(PATTERNS, (p) => PATTERN_LABELS[p]);
-					const fur = colourInput();
-					const markings = colourInput();
-					const eyes = colourInput();
-					const markingsRow = row("Markings", undefined, markings);
-					const coatRows = [
-						row("Pattern", undefined, pattern),
-						row("Fur", "the belly and outline are shades of it", fur),
-						markingsRow,
-						row("Eyes", undefined, eyes),
-					];
-					block.append(...coatRows);
-
-					const tail = dropDown(TAILS, (t) => TAIL_LABELS[t]);
-					tail.insertBefore(new Option("Regular", ""), tail.firstChild);
-					block.appendChild(row("Tail", undefined, tail));
-
-					const accessory = dropDown(ACCESSORIES, (a) => ACCESSORY_LABELS[a]);
-					accessory.insertBefore(new Option("None", ""), accessory.firstChild);
-					block.appendChild(row("Accessory", undefined, accessory));
-					const accessoryColour = colourInput();
-					accessoryColour.value = DEFAULT_ACCESSORY_COLOUR;
-					const accessoryColourRow = row(
-						"Accessory colour",
-						undefined,
-						accessoryColour,
-					);
-					block.appendChild(accessoryColourRow);
-
-					const size = element("input");
-					size.type = "range";
-					size.min = String(CAT_SIZE_MIN);
-					size.max = String(CAT_SIZE_MAX);
-					size.step = "1";
-					size.value = "48";
-					const sizeReadout = element("span", "value");
-					const autoBox = element("input");
-					autoBox.type = "checkbox";
-					const autoLabel = element("label", "auto");
-					autoLabel.appendChild(autoBox);
-					autoLabel.appendChild(element("span", undefined, "Auto"));
-					const side = element("div", "control");
-					side.appendChild(sizeReadout);
-					side.appendChild(size);
-					side.appendChild(autoLabel);
-					const sizeRow = element("div", "row");
-					const text = element("div", "text");
-					text.appendChild(element("div", "title", "Size"));
-					sizeRow.appendChild(text);
-					sizeRow.appendChild(side);
-					block.appendChild(sizeRow);
-
-					list.appendChild(block);
-					const c: CatControls = {
-						title,
-						name,
-						palette,
-						pattern,
-						fur,
-						markings,
-						eyes,
-						tail,
-						accessory,
-						accessoryColour,
-						coatRows,
-						markingsRow,
-						accessoryColourRow,
-						size,
-						sizeReadout,
-						auto: autoBox,
-						preview,
-					};
-					name.addEventListener("input", () => {
-						reflect(c, i);
-						commit();
-					});
-					palette.addEventListener("change", () => {
-						// `current` still holds the palette it is changing from.
-						if (palette.value === CUSTOM_PALETTE)
-							showCoat(c, startingCoat(current, i, description.palettes));
-						reflect(c, i);
-						commit();
-					});
-					// "change", not "input": the colour picker fires that on every
-					// move, and each colour passed over would be composed.
-					for (const control of [
-						pattern,
-						fur,
-						markings,
-						eyes,
-						tail,
-						accessory,
-						accessoryColour,
-					])
-						control.addEventListener("change", () => {
-							reflect(c, i);
-							commit();
-						});
-					size.addEventListener("input", () => {
-						reflect(c, i);
-						commit();
-					});
-					autoBox.addEventListener("change", () => {
-						reflect(c, i);
-						commit();
-					});
-					controls.push(c);
-				}
-			}
-			controls.forEach((c, i) => {
-				const name = settings.catNames[i] ?? "";
-				// Only touch the field when it differs, or the caret jumps.
-				if (c.name.value !== name) c.name.value = name;
-				const palette = settings.catPalettes[i] ?? "";
-				const coat =
-					palette === CUSTOM_PALETTE
-						? parseCoat(settings.catCoats[i] ?? "")
-						: null;
-				if (coat) showCoat(c, coat);
-				c.palette.value =
-					coat || description.palettes.includes(palette) ? palette : "";
-				c.tail.value = parseTail(settings.catTails[i] ?? "") ?? "";
-				const worn = parseAccessory(settings.catAccessories[i] ?? "");
-				c.accessory.value = worn?.name ?? "";
-				if (worn) c.accessoryColour.value = worn.colour;
-				const size = settings.catSizes[i] ?? 0;
-				c.auto.checked = size === 0;
-				if (size) c.size.value = String(size);
-				reflect(c, i);
-			});
-			const worn = looks(settings);
-			sprites.wear(worn);
-			controls.forEach((c, i) => {
-				c.preview.setLook(worn[i]?.key ?? "");
-			});
-		};
-		render(current);
-		sync.push(render);
-	};
-	catRows();
 
 	// -- seasons -----------------------------------------------------------
 	// Which season the cats dress up for, then the settings of the one it is
 	// right now, whether by the calendar or because it was picked.
 	const seasons = (): void => {
 		const section = element("div", "seasons");
-		section.appendChild(element("div", "title", "Seasons"));
 		section.appendChild(
 			element("div", "hint", "The cats dress up for the time of year."),
 		);
-		form.appendChild(section);
+		seasonsGroup.appendChild(section);
 
 		const { choices } = CHOICE_SETTINGS.season;
 		const picker = dropDown(choices, (choice) => {
@@ -635,7 +304,7 @@ async function main(): Promise<void> {
 		);
 		const list = element("div", "list");
 		section.appendChild(list);
-		form.appendChild(section);
+		place("Furniture and toys", section);
 
 		interface Controls {
 			slider: HTMLInputElement;
@@ -722,7 +391,8 @@ async function main(): Promise<void> {
 	// -- arranging on screen -----------------------------------------------
 	// The easy way to place the furniture: drag it along the taskbar itself.
 	// Disabled while that is already going on.
-	form.appendChild(
+	place(
+		"Furniture and toys",
 		row(
 			"Place the furniture",
 			"drag beds, posts and bowls right on the taskbar",
@@ -747,7 +417,7 @@ async function main(): Promise<void> {
 		const status = element("div", "error");
 		status.hidden = true;
 		wrapper.querySelector(".text")?.appendChild(status);
-		form.appendChild(wrapper);
+		place("Behaviour", wrapper);
 
 		const show = (settings: Settings): void => {
 			const accel = settings.toggleHotkey[0]

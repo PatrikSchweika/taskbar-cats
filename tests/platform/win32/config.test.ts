@@ -3,11 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { CAT_NAMES, type CatRecord } from "../../../src/core/cats.ts";
 import { defaultSettings } from "../../../src/core/config.ts";
 import {
 	ConfigStore,
 	changedKeys,
 } from "../../../src/platform/win32/config.ts";
+import { makeCats } from "../../support/core/harness.ts";
 
 describe("ConfigStore", () => {
 	let dir: string;
@@ -24,26 +26,54 @@ describe("ConfigStore", () => {
 		assert.deepEqual(store.settings, defaultSettings());
 	});
 
-	it("does not create a file until something changes", () => {
-		// A first run that writes nothing leaves nothing behind to explain.
+	it("saves the converted cats at once, with the rest of the settings", () => {
+		writeFileSync(
+			join(dir, "settings.json"),
+			JSON.stringify({
+				"cat-count": 2,
+				"cat-names": ["Bean"],
+				"max-speed": 99,
+			}),
+		);
 		new ConfigStore(dir);
-		assert.throws(() => readFileSync(join(dir, "settings.json")));
+		const raw = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+		assert.deepEqual(
+			raw.cats.map((c: CatRecord) => c.name),
+			["Bean", CAT_NAMES[0]],
+		);
+		assert.equal(raw["max-speed"], 99);
+		assert.equal("cat-count" in raw, false, "the old keys are gone");
+	});
+
+	it("saves the first cats of a new install", () => {
+		// So they stay who they are, whatever a later version would call them.
+		new ConfigStore(dir);
+		const raw = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+		assert.equal(raw.cats.length, 3);
+	});
+
+	it("leaves a file it cannot read alone until something changes", () => {
+		for (const text of ["{ not json", '"just a string"']) {
+			writeFileSync(join(dir, "settings.json"), text);
+			new ConfigStore(dir);
+			assert.equal(readFileSync(join(dir, "settings.json"), "utf8"), text);
+		}
 	});
 
 	it("persists an update and reads it back in a new store", () => {
 		const store = new ConfigStore(dir);
-		store.update({ count: 6 });
-		assert.equal(new ConfigStore(dir).settings.count, 6);
+		store.update({ beds: 6 });
+		assert.equal(new ConfigStore(dir).settings.beds, 6);
 	});
 
 	it("writes the file keyed the way the GSettings schema is", () => {
 		// So a Windows settings.json and a gsettings dump read the same.
 		const store = new ConfigStore(dir);
-		store.update({ count: 5, scratchIcons: false });
+		store.update({ beds: 5, scratchIcons: false });
 		const raw = JSON.parse(
 			readFileSync(join(dir, "settings.json"), "utf8"),
 		) as Record<string, unknown>;
-		assert.equal(raw["cat-count"], 5);
+		assert.equal(raw["bed-count"], 5);
 		assert.equal(raw["scratch-icons"], false);
 	});
 
@@ -57,20 +87,20 @@ describe("ConfigStore", () => {
 		assert.deepEqual(new ConfigStore(dir).settings.bedPositions, [10, -1, 100]);
 	});
 
-	it("persists the per-cat lists and the hotkey, keyed as the schema is", () => {
+	it("persists the cats and the hotkey, keyed as the schema is", () => {
 		const store = new ConfigStore(dir);
 		store.update({
-			catNames: ["Mochi"],
-			catPalettes: ["siamese"],
-			catSizes: [0, 500],
+			cats: makeCats(2, [{ name: "Tofu" }, { size: 500 }]),
 			toggleHotkey: ["<Alt><Control>x"],
 		});
 		const raw = JSON.parse(
 			readFileSync(join(dir, "settings.json"), "utf8"),
 		) as Record<string, unknown>;
-		assert.deepEqual(raw["cat-names"], ["Mochi"]);
-		assert.deepEqual(raw["cat-palettes"], ["siamese"]);
-		assert.deepEqual(raw["cat-sizes"], [0, 128], "clamped on the way");
+		assert.deepEqual(
+			raw.cats,
+			makeCats(2, [{ name: "Tofu" }, { size: 128 }]),
+			"clamped on the way",
+		);
 		assert.deepEqual(
 			raw["toggle-hotkey"],
 			["<Control><Alt>x"],
@@ -91,8 +121,8 @@ describe("ConfigStore", () => {
 
 	it("reports which keys changed and ignores a no-op update", () => {
 		const store = new ConfigStore(dir);
-		assert.deepEqual(store.update({ count: 4 }), ["count"]);
-		assert.deepEqual(store.update({ count: 4 }), [], "no-op should be quiet");
+		assert.deepEqual(store.update({ beds: 4 }), ["beds"]);
+		assert.deepEqual(store.update({ beds: 4 }), [], "no-op should be quiet");
 	});
 
 	it("notifies listeners only on a real change", () => {
@@ -100,11 +130,11 @@ describe("ConfigStore", () => {
 		const seen: string[][] = [];
 		store.onChange((_settings, changed) => seen.push(changed));
 
-		store.update({ count: 2 });
-		store.update({ count: 2 });
-		store.update({ catPalettes: ["siamese"] });
+		store.update({ beds: 2 });
+		store.update({ beds: 2 });
+		store.update({ cats: makeCats(1) });
 
-		assert.deepEqual(seen, [["count"], ["catPalettes"]]);
+		assert.deepEqual(seen, [["beds"], ["cats"]]);
 	});
 
 	it("falls back to the defaults on an unreadable file", () => {
@@ -121,34 +151,44 @@ describe("ConfigStore", () => {
 
 	it("keeps the old file if a write fails", () => {
 		const store = new ConfigStore(dir);
-		store.update({ count: 7 });
+		store.update({ beds: 7 });
 		const before = readFileSync(join(dir, "settings.json"), "utf8");
 
 		// Make the directory unwritable by pointing the store at a path that
 		// cannot exist, then confirm the original is untouched.
 		const broken = new ConfigStore(join(dir, "settings.json", "nested"));
-		broken.update({ count: 2 });
+		broken.update({ beds: 2 });
 
 		assert.equal(readFileSync(join(dir, "settings.json"), "utf8"), before);
 	});
 });
 
 describe("changedKeys", () => {
-	it("compares palette lists by contents, not identity", () => {
-		const a = { ...defaultSettings(), catPalettes: ["siamese", "black"] };
-		const b = { ...defaultSettings(), catPalettes: ["siamese", "black"] };
+	it("sees a change inside a cat, and nothing in an equal copy", () => {
+		const a = defaultSettings();
+		const b = structuredClone(a);
+		assert.deepEqual(changedKeys(a, b), []);
+		const [cat] = b.cats;
+		assert.ok(cat);
+		cat.tail = "long";
+		assert.deepEqual(changedKeys(a, b), ["cats"]);
+	});
+
+	it("compares lists by contents, not identity", () => {
+		const a = { ...defaultSettings(), bedPositions: [10, 20] };
+		const b = { ...defaultSettings(), bedPositions: [10, 20] };
 		assert.deepEqual(changedKeys(a, b), []);
 
-		const c = { ...defaultSettings(), catPalettes: ["black", "siamese"] };
-		assert.deepEqual(changedKeys(a, c), ["catPalettes"], "order is a change");
+		const c = { ...defaultSettings(), bedPositions: [20, 10] };
+		assert.deepEqual(changedKeys(a, c), ["bedPositions"], "order is a change");
 
-		const d = { ...defaultSettings(), catPalettes: ["siamese"] };
-		assert.deepEqual(changedKeys(a, d), ["catPalettes"]);
+		const d = { ...defaultSettings(), bedPositions: [10] };
+		assert.deepEqual(changedKeys(a, d), ["bedPositions"]);
 	});
 
 	it("finds every differing key", () => {
 		const a = defaultSettings();
-		const b = { ...a, count: 8, fps: 30 };
-		assert.deepEqual(changedKeys(a, b).sort(), ["count", "fps"]);
+		const b = { ...a, beds: 8, fps: 30 };
+		assert.deepEqual(changedKeys(a, b).sort(), ["beds", "fps"]);
 	});
 });

@@ -31,6 +31,10 @@ restart. `npm run test:shell` and `npm run dev` avoid that.
 
 - `src/core/` holds everything shared by both platforms: cat behaviour, the
   colony, the furniture, the mouse, outfits, seasons, and the settings.
+- Each cat is one record with an `id` (`src/core/cats.ts`), and the colony
+  matches the cats on screen to the records by it. What the settings can do to a
+  cat, such as adopting, rehoming and undoing, is in `src/core/catEditor.ts`. The
+  settings windows only draw it, so add new rules there.
 - `src/platform/gnome/` finds the dock and draws the cats inside GNOME Shell.
 - `src/platform/win32/` finds the taskbar buttons and draws the cats in an
   Electron overlay on Windows.

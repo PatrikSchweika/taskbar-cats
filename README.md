@@ -23,9 +23,11 @@ Runs on **Ubuntu / GNOME** (GNOME Shell 45 to 50) and **Windows**.
 
 ![Cats in six fur colours, then with a bow tie, a bell, a collar and custom coats](docs/images/wardrobe.svg)
 
-Keep up to eight cats. Each one gets its own name, size and fur: pick one of six
+Adopt up to eight cats. Each one turns up with a name and looks of its own, and
+you take it from there: rename it, make it bigger or smaller, pick one of six
 coats or mix your own colours. Add a collar, a bell or a bow tie if the cat
-agrees. Hover over a cat to see its name.
+agrees. Hover over a cat to see its name. If it really doesn't work out, you can
+find it a new home, and you get a few seconds to regret it.
 
 ![Cats standing and sitting with a regular tail, a bobtail, a long, a fluffy and a curled one](docs/images/tails.svg)
 
