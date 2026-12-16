@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	MOUSE_ESCAPE_AFTER,
+	MOUSE_TOP_SPEED,
 	type Mouse,
 	type MouseContext,
 } from "../../src/core/mouse.ts";
@@ -17,7 +18,6 @@ function makeContext(over: Partial<MouseContext> = {}): MouseContext {
 		roam: { min: 0, max: 1600 },
 		floorY: 900,
 		cats: [],
-		topSpeed: 220,
 		fps: 12,
 		...over,
 	};
@@ -40,8 +40,11 @@ describe("Mouse", () => {
 
 	it("is slower than a cat at full stretch", () => {
 		const mouse = makeMouse(100, 1);
-		withRandom([0.9], () => run(mouse, makeContext({ topSpeed: 220 }), 1));
-		assert.ok(mouse.x - 100 < 220, `covered ${mouse.x - 100}px in a second`);
+		withRandom([0.9], () => run(mouse, makeContext(), 1));
+		assert.ok(
+			mouse.x - 100 < MOUSE_TOP_SPEED,
+			`covered ${mouse.x - 100}px in a second`,
+		);
 	});
 
 	it("bolts away from a cat that comes close", () => {

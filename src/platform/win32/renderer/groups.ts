@@ -9,19 +9,14 @@ export const GROUPS = [
 type Group = (typeof GROUPS)[number];
 
 const PLACES = new Map<string, Group>([
-	["attraction", "Behaviour"],
-	["attractRadius", "Behaviour"],
-	["maxSpeed", "Behaviour"],
-	["sleepAfter", "Behaviour"],
+	["followPointer", "Behaviour"],
 	["social", "Behaviour"],
-	["playFrequency", "Behaviour"],
 	["nameTags", "Behaviour"],
 	["scratchIcons", "Mischief"],
 	["wiggleIcons", "Mischief"],
 	["beds", "Furniture and toys"],
 	["scratchers", "Furniture and toys"],
 	["bowls", "Furniture and toys"],
-	["hungerAfter", "Furniture and toys"],
 	["mouseInterval", "Furniture and toys"],
 	["fps", "Technical"],
 ]);

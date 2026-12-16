@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Cat } from "../../src/core/cat.ts";
-import { INT_SETTINGS } from "../../src/core/config.ts";
 import {
 	type GameKind,
 	PLAY_RATE,
-	PLAY_REST,
 	Playground,
-	playRate,
 	TAG_PAUSE,
 } from "../../src/core/social.ts";
+import { type Temperament, TRAITS } from "../../src/core/temperament.ts";
 import {
 	FakeCatView,
 	fakeSprites,
 	makeContext,
 	makeMouse,
 	run,
+	seeded,
 	withRandom,
 } from "../support/core/harness.ts";
 
@@ -98,7 +97,8 @@ describe("Playground", () => {
 	it("starts games often enough to notice", () => {
 		// Two free cats side by side: about one game within five seconds.
 		assert.ok(PLAY_RATE * 5 >= 1, `only ${PLAY_RATE} games a second`);
-		assert.ok(PLAY_REST <= 10, `rests ${PLAY_REST} s between games`);
+		const { playRest } = TRAITS.easygoing;
+		assert.ok(playRest <= 10, `rests ${playRest} s between games`);
 	});
 
 	it("only picks a first cat that has someone to play with", () => {
@@ -133,23 +133,82 @@ describe("Playground", () => {
 		assert.equal(pg.games[0].left, 4);
 	});
 
-	it("starts games at the rate it is given", () => {
-		// 0.005 per tick: under 10 levels' 0.4/s, over 1 level's 0.04/s.
-		const startsAt = (level: number): boolean => {
+	it("starts games at PLAY_RATE", () => {
+		const startsAt = (roll: number): boolean => {
 			const cats = settledCats(400, 500);
 			const pg = new Playground();
-			withRandom([0.005, 0, 0, 0, 0], () =>
-				pg.update(DT, cats, true, playRate(level)),
-			);
+			withRandom([roll, 0, 0, 0, 0], () => pg.update(DT, cats, true));
 			return pg.games.length > 0;
 		};
-		assert.equal(startsAt(1), false);
-		assert.equal(startsAt(10), true);
+		assert.equal(PLAY_RATE, 0.2);
+		assert.equal(startsAt(PLAY_RATE * DT * 1.01), false);
+		assert.equal(startsAt(PLAY_RATE * DT * 0.99), true);
 	});
 
-	it("plays at PLAY_RATE at the default frequency", () => {
-		assert.equal(playRate(INT_SETTINGS.playFrequency.default), PLAY_RATE);
-		assert.equal(playRate(1), 0.04, "level 1 is the original design's rate");
+	describe("by temperament", () => {
+		/** Free cats side by side, each of the temperament given. */
+		const among = (...temperaments: Temperament[]): Cat[] => {
+			const cats = settledCats(...temperaments.map((_, i) => 600 + i * 60));
+			temperaments.forEach((t, i) => {
+				cats[i].temperament = t;
+			});
+			return cats;
+		};
+		/**
+		 * Start games until there were `count`, or for at most `seconds`.
+		 * @returns who started each, who was asked, and how long it took.
+		 */
+		const play = (cats: Cat[], count: number, seconds = 1e5) => {
+			const games: [Cat, Cat][] = [];
+			let t = 0;
+			const real = Math.random;
+			Math.random = seeded(7);
+			try {
+				for (; t < seconds && games.length < count; t += DT) {
+					const pg = new Playground();
+					pg.update(DT, cats, true);
+					for (const { a, b } of pg.games) games.push([a, b]);
+					pg.clear();
+				}
+			} finally {
+				Math.random = real;
+			}
+			return { games, t };
+		};
+
+		it("lets the playful start most games", () => {
+			const cats = among("easygoing", "playful", "easygoing");
+			const { games } = play(cats, 500);
+			const led = games.filter(([a]) => a === cats[1]).length / 500;
+			assert.ok(led > 0.55 && led < 0.65, `${led}`);
+		});
+
+		it("leaves the aloof out", () => {
+			const cats = among("easygoing", "aloof", "playful");
+			for (const pair of play(cats, 200).games)
+				assert.ok(!pair.includes(cats[1]));
+			assert.equal(play(among("aloof", "aloof"), 1, 600).games.length, 0);
+			assert.equal(play(among("aloof", "playful"), 1, 600).games.length, 0);
+		});
+
+		it("starts fewer games among the lazy", () => {
+			const per = (t: Temperament) => play(among(t, t), 300).t;
+			const ratio = per("easygoing") / per("lazy");
+			assert.ok(ratio > 0.22 && ratio < 0.4, `${ratio}`);
+		});
+
+		it("lets the playful play again sooner", () => {
+			const cats = among("playful", "playful");
+			const pg = new Playground();
+			startGame(pg, cats).left = 0;
+			pg.update(DT, cats, true);
+			withRandom([0, 0, 0, 0, 0], () => {
+				tick(pg, cats, 3.8);
+				assert.equal(pg.games.length, 0, "still resting");
+				tick(pg, cats, 0.4);
+			});
+			assert.equal(pg.games.length, 1);
+		});
 	});
 
 	it("a lone cat never plays", () => {
@@ -206,7 +265,7 @@ describe("Playground", () => {
 		assert.equal(b.free, true, "b is free again");
 
 		withRandom([0, 0, 0, 0, 0], () => {
-			tick(pg, cats, PLAY_REST - 0.1 - DT);
+			tick(pg, cats, TRAITS.easygoing.playRest - 0.1 - DT);
 			assert.equal(pg.games.length, 0, "still resting");
 			tick(pg, cats, 0.2);
 		});

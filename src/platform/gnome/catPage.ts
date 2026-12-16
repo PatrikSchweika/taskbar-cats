@@ -21,6 +21,8 @@ import {
 	FUR_LABELS,
 	SIZE_LABELS,
 	TAIL_LABELS,
+	TEMPERAMENT_LABELS,
+	TEMPERAMENT_LINES,
 } from "../../core/catText.js";
 import {
 	CUSTOM_PALETTE,
@@ -38,6 +40,7 @@ import {
 	startingCoat,
 } from "../../core/looks.js";
 import type { Season } from "../../core/season.js";
+import { TEMPERAMENTS } from "../../core/temperament.js";
 import { CoatRows, ColourButton } from "./coatRows.js";
 import type { SpritePreview } from "./preview.js";
 
@@ -86,6 +89,7 @@ export class CatPage {
 	private readonly _preview: SpritePreview | null;
 	private readonly _undo: Gtk.Button;
 	private readonly _name: Adw.EntryRow;
+	private readonly _temperament: Adw.ComboRow;
 	private readonly _furs = new Map<
 		string,
 		{ button: Gtk.ToggleButton; preview: SpritePreview | null }
@@ -141,7 +145,7 @@ export class CatPage {
 		top.add(rolls);
 		content.add(top);
 
-		// -- name -----------------------------------------------------------
+		// -- who it is ------------------------------------------------------
 		const naming = new Adw.PreferencesGroup();
 		this._name = new Adw.EntryRow({ title: "Name", text: cat.name });
 		this._name.connect("changed", () => {
@@ -172,6 +176,16 @@ export class CatPage {
 		random.connect("clicked", () => editor.randomName(id));
 		this._name.add_suffix(random);
 		naming.add(this._name);
+		this._temperament = this._choice(
+			"Temperament",
+			TEMPERAMENTS,
+			TEMPERAMENT_LABELS,
+			(picked) => {
+				const temperament = TEMPERAMENTS.find((t) => t === picked);
+				if (temperament) editor.update(id, { temperament });
+			},
+		);
+		naming.add(this._temperament);
 		content.add(naming);
 
 		// -- fur ------------------------------------------------------------
@@ -281,6 +295,8 @@ export class CatPage {
 		this._undo.sensitive = this._editor.canUndoRoll(this._id);
 		if (!this._typing && this._name.text !== cat.name)
 			this._name.text = cat.name;
+		this._temperament.selected = TEMPERAMENTS.indexOf(cat.temperament);
+		this._temperament.subtitle = TEMPERAMENT_LINES[cat.temperament];
 
 		const own = { fur: CUSTOM_PALETTE, coat: formatCoat(startingCoat(cat)) };
 		for (const [fur, { button, preview }] of this._furs) {

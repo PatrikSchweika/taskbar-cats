@@ -6,17 +6,7 @@ import {
 	convertLegacyCats,
 	normalizeCats,
 } from "../../src/core/cats.ts";
-
-/** A small repeatable stand-in for Math.random. */
-function seeded(seed: number): () => number {
-	let a = seed * 0x9e3779b1;
-	return () => {
-		a = (a + 0x6d2b79f5) | 0;
-		let t = Math.imul(a ^ (a >>> 15), 1 | a);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
+import { seeded } from "../support/core/harness.ts";
 
 function setup(
 	count: number,
@@ -62,6 +52,45 @@ describe("CatEditor", () => {
 			all.filter((c) => f(c)).length / all.length;
 		assert.ok(Math.abs(share((c) => c.tail === "") - 1 / 2) < 0.05);
 		assert.ok(Math.abs(share((c) => c.accessory !== "") - 1 / 3) < 0.05);
+	});
+	it("adopts characters, one of each before any comes twice", () => {
+		for (let seed = 1; seed <= 200; seed++) {
+			const { editor } = setup(1, seed);
+			while (editor.canAdopt) editor.adopt();
+			const adoptees = editor.cats.slice(1).map((c) => c.temperament);
+			assert.ok(!adoptees.includes("easygoing"));
+			assert.equal(new Set(adoptees.slice(0, 5)).size, 5);
+		}
+	});
+	it("surprises a new cat with another temperament, which Undo brings back", () => {
+		for (let seed = 1; seed <= 50; seed++) {
+			const { editor } = setup(1, seed);
+			const { id, temperament } = adopted(editor);
+			editor.surprise(id);
+			assert.notEqual(editor.get(id)?.temperament, temperament);
+			editor.undoRoll(id);
+			assert.equal(editor.get(id)?.temperament, temperament);
+		}
+	});
+	it("keeps a temperament the user picked through a surprise", () => {
+		const { editor } = setup(1);
+		const { id } = adopted(editor);
+		editor.surprise(id);
+		editor.update(id, { temperament: "aloof" });
+		editor.surprise(id);
+		assert.equal(editor.get(id)?.temperament, "aloof");
+		editor.undoRoll(id);
+		editor.undoRoll(id);
+		assert.equal(editor.get(id)?.temperament, "aloof", "nor does Undo");
+	});
+	it("never changes a settled cat's temperament", () => {
+		const { editor } = setup(1);
+		const { id, temperament } = adopted(editor);
+		editor.leavePage();
+		for (let i = 0; i < 20; i++) editor.surprise(id);
+		assert.equal(editor.get(id)?.temperament, temperament);
+		for (let i = 0; i < 20; i++) editor.surprise("cat-1");
+		assert.equal(editor.get("cat-1")?.temperament, "easygoing");
 	});
 	it("surprises a new cat with another name and other looks", () => {
 		const { editor } = setup(1);

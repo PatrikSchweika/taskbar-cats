@@ -18,6 +18,8 @@ import {
 	PATTERN_LABELS,
 	SIZE_LABELS,
 	TAIL_LABELS,
+	TEMPERAMENT_LABELS,
+	TEMPERAMENT_LINES,
 } from "../../../core/catText.js";
 import {
 	type Coat,
@@ -38,6 +40,7 @@ import {
 	startingCoat,
 } from "../../../core/looks.js";
 import type { Season } from "../../../core/season.js";
+import { TEMPERAMENTS } from "../../../core/temperament.js";
 import { colourInput, dropDown, element, row } from "./dom.js";
 import type { SpritePreview } from "./preview.js";
 
@@ -92,6 +95,11 @@ export class CatPage {
 	private readonly _surprise = element("button", undefined, "Surprise me");
 	private readonly _undo = element("button", undefined, "Undo");
 	private readonly _name = element("input");
+	private readonly _temperament = dropDown(
+		TEMPERAMENTS,
+		(t) => TEMPERAMENT_LABELS[t],
+	);
+	private readonly _temperamentLine = element("div", "hint");
 	private readonly _furs = new Map<
 		string,
 		{ input: HTMLInputElement; preview: SpritePreview; look: Look | null }
@@ -160,6 +168,16 @@ export class CatPage {
 		random.addEventListener("click", () => editor.randomName(id));
 		const naming = element("div", "naming");
 		naming.append(this._name, random);
+
+		// -- temperament ----------------------------------------------------
+		this._temperament.setAttribute("aria-label", "Temperament");
+		this._temperament.addEventListener("change", () => {
+			const picked = TEMPERAMENTS.find((t) => t === this._temperament.value);
+			if (picked) editor.update(id, { temperament: picked });
+		});
+		const temperamentRow = row("Temperament", undefined, this._temperament);
+		// Its hint is about the one picked, so it changes with it.
+		temperamentRow.querySelector(".text")?.append(this._temperamentLine);
 
 		// -- fur ------------------------------------------------------------
 		const furs = element("fieldset", "furs");
@@ -237,6 +255,7 @@ export class CatPage {
 			heading,
 			top,
 			row("Name", undefined, naming),
+			temperamentRow,
 			furs,
 			...this._coatRows,
 			row("Tail", undefined, this._tail),
@@ -283,6 +302,8 @@ export class CatPage {
 		this._undo.disabled = !this._editor.canUndoRoll(this.id);
 		// While it is being typed the field is the user's.
 		if (document.activeElement !== this._name) this._name.value = cat.name;
+		this._temperament.value = cat.temperament;
+		this._temperamentLine.textContent = TEMPERAMENT_LINES[cat.temperament];
 
 		const coat = startingCoat(cat);
 		for (const [fur, shown] of this._furs) {

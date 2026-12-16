@@ -32,7 +32,7 @@ describe("ConfigStore", () => {
 			JSON.stringify({
 				"cat-count": 2,
 				"cat-names": ["Bean"],
-				"max-speed": 99,
+				"bed-count": 2,
 			}),
 		);
 		new ConfigStore(dir);
@@ -41,7 +41,7 @@ describe("ConfigStore", () => {
 			raw.cats.map((c: CatRecord) => c.name),
 			["Bean", CAT_NAMES[0]],
 		);
-		assert.equal(raw["max-speed"], 99);
+		assert.equal(raw["bed-count"], 2);
 		assert.equal("cat-count" in raw, false, "the old keys are gone");
 	});
 
@@ -50,6 +50,19 @@ describe("ConfigStore", () => {
 		new ConfigStore(dir);
 		const raw = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
 		assert.equal(raw.cats.length, 3);
+	});
+
+	it("tells a new install from settings an older version saved", () => {
+		const kinds = () =>
+			new ConfigStore(dir).settings.cats.map((c) => c.temperament);
+		assert.deepEqual(kinds(), ["playful", "lazy", "hunter"]);
+		assert.deepEqual(kinds(), ["playful", "lazy", "hunter"], "once saved");
+		// Older versions wrote every setting out, default or not.
+		writeFileSync(
+			join(dir, "settings.json"),
+			JSON.stringify({ "cat-count": 3, "max-speed": 160 }),
+		);
+		assert.deepEqual(kinds(), ["easygoing", "easygoing", "easygoing"]);
 	});
 
 	it("leaves a file it cannot read alone until something changes", () => {
@@ -113,10 +126,10 @@ describe("ConfigStore", () => {
 
 	it("clamps what it stores, not just what it serves", () => {
 		const store = new ConfigStore(dir);
-		store.update({ maxSpeed: 100000 });
-		assert.equal(store.settings.maxSpeed, 600);
+		store.update({ beds: 100000 });
+		assert.equal(store.settings.beds, 8);
 		const raw = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
-		assert.equal(raw["max-speed"], 600);
+		assert.equal(raw["bed-count"], 8);
 	});
 
 	it("reports which keys changed and ignores a no-op update", () => {

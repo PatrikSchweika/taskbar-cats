@@ -19,6 +19,20 @@ Runs on **Ubuntu / GNOME** (GNOME Shell 45 to 50) and **Windows**.
 | ![A calico cat eats from a bowl](docs/images/snack.svg) | ![Two cats play-fight](docs/images/play.svg) | ![A siamese cat purrs while the pointer strokes it](docs/images/purr.svg) |
 | **Snack.** Put out a bowl and they get hungry. Rub the pointer over it to refill it. | **Play.** Bored cats chase, play-fight and groom each other. | **Purr.** Rub the pointer back and forth over a cat. You'll get a heart. |
 
+## No two alike
+
+Every cat has a temperament, and you can tell which without asking.
+
+- **Lazy** cats nap while you work. Somebody has to.
+- **Playful** cats start the games and get the zoomies.
+- **Hunters** creep up on your pointer, wait, and pounce.
+- **Aloof** cats ignore you and would like some space, thank you.
+- **Gluttons** wait by the bowl. No bowl? They beg at your icons.
+- **Easygoing** cats do a bit of everything, in no hurry.
+
+A cat arrives with a character of its own. If it doesn't suit you, change it on
+the cat's page. Try that with a real one.
+
 ## Dress them up
 
 ![Cats in six fur colours, then with a bow tie, a bell, a collar and custom coats](docs/images/wardrobe.svg)

@@ -129,6 +129,11 @@ export class Settings {
 		const value = this.values[key] ?? [];
 		return { deepUnpack: <T>() => value as T };
 	}
+	/** Everything in `values` counts as changed by the user. */
+	get_user_value(key: string): { deepUnpack<T>(): T } | null {
+		return key in this.values ? this.get_value(key) : null;
+	}
+	readonly settings_schema = { list_keys: () => Object.keys(this.values) };
 	/** Writes notify listeners, as they do in GSettings. */
 	set_value(key: string, value: { deepUnpack<T>(): T }): boolean {
 		this.__change(key, value.deepUnpack());

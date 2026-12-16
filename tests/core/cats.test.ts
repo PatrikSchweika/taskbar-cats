@@ -23,6 +23,7 @@ const whole: CatRecord = {
 	tail: "fluffy",
 	accessory: "bell #c0392b",
 	size: "large",
+	temperament: "hunter",
 };
 
 describe("normalizeCats", () => {
@@ -50,6 +51,7 @@ describe("normalizeCats", () => {
 				tail: "x",
 				accessory: "crown #fff",
 				size: "huge",
+				temperament: "grumpy",
 			},
 		]);
 		assert.deepEqual(cat, {
@@ -60,6 +62,7 @@ describe("normalizeCats", () => {
 			tail: "",
 			accessory: "",
 			size: "normal",
+			temperament: "easygoing",
 		});
 	});
 	it("gives custom fur without a readable coat the fallback fur", () => {
@@ -135,6 +138,7 @@ describe("convertLegacyCats", () => {
 				tail: "",
 				accessory: "bow #00ff00",
 				size: "normal",
+				temperament: "easygoing",
 			},
 			{
 				id: "cat-2",
@@ -144,6 +148,7 @@ describe("convertLegacyCats", () => {
 				tail: "long",
 				accessory: "",
 				size: 72,
+				temperament: "easygoing",
 			},
 		]);
 	});

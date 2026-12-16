@@ -37,7 +37,7 @@ import {
 } from "../../core/config.js";
 import { ArrangeBar } from "./arrangeBar.js";
 import { CatLayer } from "./catLayer.js";
-import { loadCats } from "./cats.js";
+import { loadCats, loadFollowPointer } from "./cats.js";
 import { DockTracker, iconActor } from "./dockTracker.js";
 import { IconWiggler } from "./iconWiggle.js";
 import { SpriteSet } from "./sprites.js";
@@ -250,6 +250,7 @@ export default class TaskbarCatsExtension extends Extension {
 		const s = rt.settings;
 		const cfg = defaultSettings();
 		cfg.cats = loadCats(s);
+		loadFollowPointer(s);
 		for (const [name, spec] of Object.entries(INT_SETTINGS))
 			(cfg as unknown as Record<string, number>)[name] = s.get_int(spec.key);
 		for (const [name, spec] of Object.entries(BOOL_SETTINGS))
@@ -378,7 +379,7 @@ export default class TaskbarCatsExtension extends Extension {
 			);
 			this._applyWiggles(rt);
 			if (this._arranging) this._decorateArranging(rt, this._arranging, bounds);
-			else if (rt.colony.allAsleep(this._cfg)) wanted = DROWSY_INTERVAL_MS;
+			else if (rt.colony.allAsleep()) wanted = DROWSY_INTERVAL_MS;
 		} else {
 			// Hidden, the overview, or the dock gone: nothing to arrange on.
 			this._stopArranging(rt);

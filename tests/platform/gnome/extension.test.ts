@@ -41,12 +41,9 @@ const METADATA = JSON.parse(
 const DEFAULTS: Record<string, unknown> = {
 	cats: [],
 	"cat-count": 3,
-	"max-speed": 160,
-	"mouse-attraction": 60,
-	"attract-radius": 260,
+	"follow-pointer": true,
 	"scratch-icons": true,
 	"wiggle-icons": true,
-	"sleep-after": 20,
 	"animation-fps": 12,
 	"bed-count": 0,
 	"scratcher-count": 0,
@@ -318,7 +315,7 @@ describe("TaskbarCatsExtension", () => {
 		it("lets a mouse in on the configured interval", () => {
 			const { settings } = enableExtension({
 				"mouse-interval": 5,
-				"mouse-attraction": 0,
+				"follow-pointer": false,
 			});
 			assert.equal(propActors().length, 0);
 			let seen = false;
@@ -615,7 +612,7 @@ describe("TaskbarCatsExtension", () => {
 		it("removes the old source before making the next one", () => {
 			// extensions.gnome.org rejects a source id overwritten while live, even
 			// when the callback is about to return SOURCE_REMOVE.
-			enableExtension({ "sleep-after": 1, "mouse-attraction": 0 });
+			enableExtension({ "follow-pointer": false });
 			const { timeout_add } = GLib;
 			const alive: number[] = [];
 			GLib.timeout_add = (...args) => {
@@ -623,7 +620,7 @@ describe("TaskbarCatsExtension", () => {
 				return timeout_add(...args);
 			};
 			try {
-				tick(400);
+				tick(900);
 			} finally {
 				GLib.timeout_add = timeout_add;
 			}
@@ -635,16 +632,16 @@ describe("TaskbarCatsExtension", () => {
 		});
 
 		it("keeps exactly one source alive across interval changes", () => {
-			enableExtension({ "sleep-after": 1 });
-			tick(200);
+			enableExtension();
+			tick(900);
 			assert.equal(GLib.__sources().length, 1, "sources leaked");
 		});
 
 		it("slows down once the cats are asleep", () => {
-			enableExtension({ "sleep-after": 1, "mouse-attraction": 0 });
+			enableExtension({ "follow-pointer": false });
 			tick(5);
 			const busy = GLib.__sources()[0].intervalMs;
-			tick(400);
+			tick(900);
 			const drowsy = GLib.__sources()[0].intervalMs;
 			assert.ok(drowsy > busy, `${drowsy} should be slower than ${busy}`);
 		});
@@ -683,7 +680,7 @@ describe("TaskbarCatsExtension", () => {
 		});
 
 		it("hides the cats, idles the tick, and brings them back where they were", () => {
-			enableExtension({ "sleep-after": 0, "mouse-attraction": 0 });
+			enableExtension({ "follow-pointer": false });
 			tick(5);
 			assert.equal(layer().visible, true);
 			const before = catActors().map((c) => c.x);
@@ -862,7 +859,7 @@ describe("TaskbarCatsExtension", () => {
 		it("leaves the mouse toy out", () => {
 			const { settings } = arranging({
 				"mouse-interval": 5,
-				"mouse-attraction": 0,
+				"follow-pointer": false,
 			});
 			const beds = propActors();
 			let mouse: FakeActor | undefined;
@@ -970,8 +967,8 @@ describe("TaskbarCatsExtension", () => {
 		});
 
 		it("keeps the tick fast while arranging", () => {
-			arranging({ "sleep-after": 1, "mouse-attraction": 0 });
-			tick(400);
+			arranging({ "follow-pointer": false });
+			tick(900);
 			assert.equal(GLib.__sources()[0].intervalMs, ACTIVE_INTERVAL_MS);
 		});
 
@@ -1042,10 +1039,9 @@ describe("TaskbarCatsExtension", () => {
 			// The one thing that could outlive the extension.
 			const { ext } = enableExtension({
 				"cat-count": 6,
-				"mouse-attraction": 0,
-				"sleep-after": 0,
+				"follow-pointer": false,
 			});
-			tick(600);
+			tick(500);
 			const inner = Main.layoutManager.uiGroup
 				.get_children()
 				.filter((c) => c.name === "dash")

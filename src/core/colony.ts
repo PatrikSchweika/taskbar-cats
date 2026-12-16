@@ -10,7 +10,7 @@
  */
 
 import { POSITION_LISTS } from "./arrange.js";
-import { Cat, type CatConfig, State } from "./cat.js";
+import { Cat, type CatConfig } from "./cat.js";
 import { sizeInPixels } from "./cats.js";
 import type { Settings } from "./config.js";
 import { AUTO_POSITION } from "./config.js";
@@ -29,7 +29,7 @@ import {
 import { RubDetector } from "./rub.js";
 import { currentSeason, type Season } from "./season.js";
 import { CONFETTI, SNOW, Snowfall, snowArea } from "./snow.js";
-import { Playground, playRate } from "./social.js";
+import { Playground } from "./social.js";
 import type {
 	CatView,
 	FlakeLook,
@@ -289,8 +289,9 @@ export class Colony {
 	}
 
 	/**
-	 * Add or remove cats to match their records, by id, and reapply name, look
-	 * and size to the ones that stay, which otherwise carry on undisturbed. The same for the furniture, and the mouse timer.
+	 * Add or remove cats to match their records, by id, and reapply name, look,
+	 * size and temperament to the ones that stay, which otherwise carry on
+	 * undisturbed. The same for the furniture, and the mouse timer.
 	 *
 	 * @param onRemove called for each cat about to be destroyed, so a platform
 	 * can undo anything it did on that cat's behalf (GNOME releases the dock
@@ -331,6 +332,7 @@ export class Colony {
 				last = cat.index;
 				cat.look = look;
 				cat.name = record.name;
+				cat.temperament = record.temperament;
 				cat.setSize(pixels);
 			} else {
 				joined = true;
@@ -349,6 +351,7 @@ export class Colony {
 					size: pixels,
 					x,
 					index: i,
+					temperament: record.temperament,
 				});
 			}
 			this.cats.push(cat);
@@ -519,7 +522,6 @@ export class Colony {
 				roam: world.roam,
 				floorY: world.floorY,
 				cats: this.cats,
-				topSpeed: settings.maxSpeed,
 				fps: settings.fps,
 			});
 		} else if (settings.mouseInterval > 0 && this.cats.length) {
@@ -541,13 +543,11 @@ export class Colony {
 		};
 
 		// The cat under the pointer holds still; mark it before the cats move.
-		// A pointer parked past the sleep delay hovers nothing, or the cat it
+		// A pointer parked past that cat's nap delay hovers nothing, or the cat it
 		// stopped on could never nap or eat, and the colony never sleep.
-		const resting =
-			settings.sleepAfter > 0 && world.pointer.idleTime > settings.sleepAfter;
-		const hovered = resting
-			? null
-			: catUnderPointer(this.cats, world.pointer, world.floorY);
+		const under = catUnderPointer(this.cats, world.pointer, world.floorY);
+		const hovered =
+			under && world.pointer.idleTime <= under.traits.napAfter ? under : null;
 		for (const cat of this.cats) cat.hovered = cat === hovered;
 
 		// Rubbing a cat makes it purr and rubbing a bowl fills it, before the
@@ -572,19 +572,14 @@ export class Colony {
 		this._lastPointerX = world.pointer.x;
 
 		// Games start and end before the cats move, so each steers by its role.
-		this._playground.update(
-			dt,
-			this.cats,
-			settings.social,
-			playRate(settings.playFrequency),
-		);
+		this._playground.update(dt, this.cats, settings.social);
 		for (const cat of this.cats) cat.update(dt, ctx);
 
 		this._nameTag ??= new NameTag(this._host.createLabelView());
 		this._nameTag.update(dt, hovered, this.cats, world.floorY, settings);
 
 		// Nothing falls over sleeping cats: it would keep the tick at full rate.
-		const season = this._catsAsleep(settings) ? null : this._season;
+		const season = this._catsAsleep() ? null : this._season;
 		const area = snowArea(world, world.bar);
 		// The icon size again, in the space the cats are placed in.
 		const [first] = this.cats;
@@ -619,20 +614,12 @@ export class Colony {
 	}
 
 	/** True when nothing is going to move until the user does. */
-	allAsleep(settings: Settings): boolean {
-		return (
-			!this._snow.falling &&
-			!this._confetti.falling &&
-			this._catsAsleep(settings)
-		);
+	allAsleep(): boolean {
+		return !this._snow.falling && !this._confetti.falling && this._catsAsleep();
 	}
 
-	private _catsAsleep(settings: Settings): boolean {
-		return (
-			settings.sleepAfter > 0 &&
-			this.cats.length > 0 &&
-			this.cats.every((c) => c.state === State.SLEEP)
-		);
+	private _catsAsleep(): boolean {
+		return this.cats.length > 0 && this.cats.every((c) => c.soundAsleep);
 	}
 
 	destroy(): void {

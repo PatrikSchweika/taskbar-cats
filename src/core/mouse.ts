@@ -10,7 +10,12 @@
  */
 import type { CatView, SpriteSource } from "./types.js";
 
-/** Top speed relative to the cats': slower, or they would never catch it. */
+/**
+ * The top speed the mouse is measured by, in logical pixels per second: that
+ * of an easygoing cat.
+ */
+export const MOUSE_TOP_SPEED = 160;
+/** Its own top speed next to that: slower, or they would never catch it. */
 export const MOUSE_SPEED = 0.8;
 /** How close a cat may come, in cat sizes, before the mouse bolts. */
 export const MOUSE_FLEE_RADIUS = 5;
@@ -25,8 +30,6 @@ export interface MouseContext {
 	floorY: number;
 	/** Whatever might eat it; only positions matter. */
 	cats: readonly { x: number }[];
-	/** The cats' configured top speed, in logical pixels per second. */
-	topSpeed: number;
 	fps: number;
 }
 
@@ -102,9 +105,9 @@ export class Mouse {
 		const half = this.size * 0.5;
 		const minX = ctx.roam.min + half;
 		const maxX = ctx.roam.max - half;
-		// Speeds are logical-pixel settings; positions are in the drawing space.
+		// Speeds are in logical pixels; positions are in the drawing space.
 		const scale = this.iconSize > 0 ? this.size / this.iconSize : 1;
-		const topSpeed = ctx.topSpeed * scale * MOUSE_SPEED;
+		const topSpeed = MOUSE_TOP_SPEED * scale * MOUSE_SPEED;
 
 		// --- Anything after me? ---------------------------------------------
 		let nearest: { x: number } | null = null;
