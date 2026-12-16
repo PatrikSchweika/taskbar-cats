@@ -11,10 +11,8 @@ panel of shared numbers. A temperament gives each cat a character you can
 recognise by watching it, and "I want calmer cats" becomes "pick calmer cats".
 
 This builds on the adopt and rehome work
-(`2026-12-15-adopt-and-rehome-cats-design.md` on branch
-`feature/adopt-and-rehome-cats`), which gives each cat a record and a page of its
-own. **No product code is written until that is merged into `main`.** If it
-changes before then, the parts of this design that name its pieces follow it.
+(`2026-12-15-adopt-and-rehome-cats-design.md`), which gives each cat a record and
+a page of its own. It was merged and released as 1.11.0 on 2026-12-16.
 
 ## Goals
 
@@ -165,8 +163,12 @@ named too.
 ### Adopting
 
 A new cat gets one of the five with a habit, at random, preferring ones no current
-cat has. Easygoing is never drawn, but can be picked. *Surprise me* rolls the
-temperament again with everything else.
+cat has. Easygoing is never drawn, but can be picked.
+
+*Surprise me* follows what it does for names. On a cat that was only just adopted
+it rolls another temperament too, unless the user has picked one. On any other cat
+it changes looks only, and the temperament stays. *Undo* beside it takes back a
+rolled temperament with the rest.
 
 ### Behaviour
 
