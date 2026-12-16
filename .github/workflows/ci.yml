@@ -95,9 +95,25 @@ jobs:
 
       - run: npm ci
 
+      # Building the helper takes over a minute, most of it node-gyp unpacking
+      # Node's headers rather than compiling, and its source rarely changes. So
+      # the binary is kept until something that goes into it does.
+      #
+      # package-lock.json is left out of the key on purpose: every version bump
+      # rewrites it, which would throw the binary away on nearly every pull
+      # request. The two packages that matter are read from node_modules, so
+      # this has to come after `npm ci`. Releases never use this cache.
+      - name: Restore the taskbar helper
+        id: helper
+        uses: actions/cache@v4
+        with:
+          path: native/win32-shell/build/Release/win32_shell.node
+          key: win32-shell-${{ runner.os }}-x64-${{ hashFiles('native/win32-shell/binding.gyp', 'native/win32-shell/src/**', 'tools/win32.ts', 'node_modules/node-gyp/package.json', 'node_modules/node-addon-api/package.json') }}
+
       # The one thing the Linux job cannot check: that the taskbar helper
       # actually compiles against the Windows SDK.
       - name: Build the taskbar helper
+        if: steps.helper.outputs.cache-hit != 'true'
         run: npm run win:native
 
       - name: Build the overlay
@@ -125,7 +141,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Set-Content -Path dist/sentinel.txt -Value "the extension zip lives here"
 
+      # Compressing hard is most of what packaging costs, and only a release
+      # needs the smaller download. This has to be the environment variable:
+      # electron-builder ignores `compression` in its config for an installer
+      # that supports differential updates.
       - name: Package
+        env:
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: "1"
         run: npm run win:pack
 
       - name: The helper is in the package
