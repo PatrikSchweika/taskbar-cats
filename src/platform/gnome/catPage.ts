@@ -10,7 +10,12 @@ import Gtk from "gi://Gtk";
 import Pango from "gi://Pango";
 
 import type { CatEditor } from "../../core/catEditor.js";
-import type { CatRecord, CatSize } from "../../core/cats.js";
+import {
+	CAT_SIZE_MAX,
+	CAT_SIZE_MIN,
+	type CatRecord,
+	customSize,
+} from "../../core/cats.js";
 import {
 	ACCESSORY_LABELS,
 	FUR_LABELS,
@@ -59,7 +64,7 @@ interface CatPageOptions {
 const NO_HATS = { christmasHats: false, newYearHats: false };
 const TAIL_CHOICES = ["", ...TAILS];
 const ACCESSORY_CHOICES = ["", ...ACCESSORIES];
-const NAMED_SIZES = ["small", "normal", "large"] as const;
+const SIZE_CHOICES = ["small", "normal", "large", "custom"] as const;
 
 /**
  * Give a button a tooltip that also shows while the button is disabled, which
@@ -91,7 +96,8 @@ export class CatPage {
 	private readonly _accessory: Adw.ComboRow;
 	private readonly _colour: ColourButton;
 	private readonly _colourRow: Adw.ActionRow;
-	private readonly _sizes = new Map<CatSize | "exact", Gtk.ToggleButton>();
+	private readonly _size: Adw.ComboRow;
+	private readonly _pixels: Adw.SpinRow;
 	private readonly _rehome: Gtk.Button;
 	private readonly _rehomeLabel: Gtk.Label;
 	private readonly _rehomeBox: Gtk.Box;
@@ -187,7 +193,31 @@ export class CatPage {
 		});
 		this._colourRow.add_suffix(this._colour.widget);
 		looks.add(this._colourRow);
-		looks.add(this._sizeRow());
+		this._size = this._choice("Size", SIZE_CHOICES, SIZE_LABELS, (size) => {
+			const cat = editor.get(id);
+			const named = SIZE_CHOICES.find((choice) => choice === size);
+			if (!cat || !named) return;
+			editor.update(id, {
+				size: named === "custom" ? customSize(cat.size) : named,
+			});
+		});
+		this._size.subtitle = "Next to the dock’s icons.";
+		looks.add(this._size);
+		this._pixels = new Adw.SpinRow({
+			title: "Custom size",
+			subtitle: "In pixels.",
+			adjustment: new Gtk.Adjustment({
+				lower: CAT_SIZE_MIN,
+				upper: CAT_SIZE_MAX,
+				step_increment: 1,
+				page_increment: 10,
+			}),
+		});
+		this._pixels.connect("notify::value", () => {
+			if (!this._syncing)
+				editor.update(id, { size: Math.round(this._pixels.value) });
+		});
+		looks.add(this._pixels);
 
 		// -- goodbye --------------------------------------------------------
 		const leaving = new Adw.PreferencesGroup();
@@ -252,13 +282,12 @@ export class CatPage {
 		if (accessory && accessory.colour !== this._colour.colour)
 			this._colour.colour = accessory.colour;
 
-		const exact = this._sizes.get("exact");
-		if (exact) {
-			exact.visible = typeof cat.size === "number";
-			exact.label = `Exact (${cat.size} px)`;
-		}
-		const size = typeof cat.size === "number" ? "exact" : cat.size;
-		for (const [name, button] of this._sizes) button.active = name === size;
+		const custom = typeof cat.size === "number";
+		this._size.selected = SIZE_CHOICES.indexOf(
+			typeof cat.size === "number" ? "custom" : cat.size,
+		);
+		this._pixels.visible = custom;
+		this._pixels.value = customSize(cat.size);
 
 		this._rehomeLabel.label = `Rehome ${cat.name}`;
 		this._rehome.sensitive = this._editor.canRehome;
@@ -345,30 +374,5 @@ export class CatPage {
 			box.append(new Gtk.FlowBoxChild({ child: button, focusable: false }));
 		}
 		return box;
-	}
-
-	private _sizeRow(): Adw.ActionRow {
-		const box = new Gtk.Box({
-			valign: Gtk.Align.CENTER,
-			css_classes: ["linked"],
-		});
-		let group: Gtk.ToggleButton | undefined;
-		for (const size of [...NAMED_SIZES, "exact"] as const) {
-			const button = new Gtk.ToggleButton(
-				size === "exact" ? {} : { label: SIZE_LABELS[size] },
-			);
-			this._toggle(button, group, () => {
-				if (size !== "exact") this._editor.update(this._id, { size });
-			});
-			group ??= button;
-			this._sizes.set(size, button);
-			box.append(button);
-		}
-		const row = new Adw.ActionRow({
-			title: "Size",
-			subtitle: "Next to the dock’s icons.",
-		});
-		row.add_suffix(box);
-		return row;
 	}
 }

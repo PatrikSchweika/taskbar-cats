@@ -127,6 +127,14 @@ export function sizeInPixels(size: CatSize, autoSize: number): number {
 	return clampSize(autoSize * SIZE_FACTORS[size]);
 }
 
+/** The settings windows cannot see how big the dock's icons really are. */
+const TYPICAL_ICON_SIZE = 48;
+
+/** The pixels a custom size starts from: about what the cat had until now. */
+export function customSize(size: CatSize): number {
+	return sizeInPixels(size, TYPICAL_ICON_SIZE);
+}
+
 /**
  * Read stored cats, trusting nothing: both files can be edited by hand.
  *

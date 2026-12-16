@@ -2,8 +2,9 @@
  * The settings window, built from the shared settings table.
  *
  * The cats come first, with a list and pages of their own. Every other row is
- * generated from INT_SETTINGS and BOOL_SETTINGS, so a new setting appears in this window as soon as it exists in core/config.ts — the
- * same property that makes the GNOME prefs dialog and this one agree on ranges.
+ * generated from INT_SETTINGS and BOOL_SETTINGS, so a new setting appears in
+ * this window as soon as it exists in core/config.ts — the same property that
+ * makes the GNOME prefs dialog and this one agree on ranges.
  */
 
 import {

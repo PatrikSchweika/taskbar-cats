@@ -4,6 +4,7 @@ import {
 	CAT_NAMES,
 	type CatRecord,
 	convertLegacyCats,
+	customSize,
 	decodeCats,
 	encodeCats,
 	NAME_MAX,
@@ -194,6 +195,13 @@ it("stores any name as typed", () => {
 	const cat = { ...whole, name: 'Tom & "Jerry" <b>🐈' };
 	assert.deepEqual(normalizeCats(decodeCats(encodeCats([cat]))), [cat]);
 	assert.deepEqual(decodeCats(["{oops"]), [null]);
+});
+
+it("starts a custom size close to the size the cat had", () => {
+	assert.deepEqual(
+		(["small", "normal", "large", 72] as const).map((s) => customSize(s)),
+		[36, 48, 62, 72],
+	);
 });
 
 it("works out sizes from the dock's icons", () => {

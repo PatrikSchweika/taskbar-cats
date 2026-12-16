@@ -6,7 +6,12 @@
  * {@link CatEditor}, and {@link CatPage.refresh} shows what is stored.
  */
 import type { CatEditor } from "../../../core/catEditor.js";
-import { type CatSize, NAME_MAX } from "../../../core/cats.js";
+import {
+	CAT_SIZE_MAX,
+	CAT_SIZE_MIN,
+	customSize,
+	NAME_MAX,
+} from "../../../core/cats.js";
 import {
 	ACCESSORY_LABELS,
 	FUR_LABELS,
@@ -56,13 +61,12 @@ interface CatPageOptions {
 export const LAST_CAT = "Your last cat can't be rehomed.";
 
 const NO_HATS = { christmasHats: false, newYearHats: false };
-const NAMED_SIZES = ["small", "normal", "large"] as const;
+const SIZE_CHOICES = ["small", "normal", "large", "custom"] as const;
 
 /** One of a set of choices of which exactly one is picked. */
 interface Choice {
 	label: HTMLLabelElement;
 	input: HTMLInputElement;
-	text: HTMLElement;
 }
 
 function choice(group: string, text: string, onPick: () => void): Choice {
@@ -73,9 +77,8 @@ function choice(group: string, text: string, onPick: () => void): Choice {
 	input.addEventListener("change", () => {
 		if (input.checked) onPick();
 	});
-	const words = element("span", undefined, text);
-	label.append(input, words);
-	return { label, input, text: words };
+	label.append(input, element("span", undefined, text));
+	return { label, input };
 }
 
 export class CatPage {
@@ -105,7 +108,10 @@ export class CatPage {
 	);
 	private readonly _colour = colourInput();
 	private readonly _colourRow: HTMLElement;
-	private readonly _sizes = new Map<CatSize | "exact", Choice>();
+	private readonly _sizes = new Map<string, HTMLInputElement>();
+	private readonly _pixels = element("input");
+	private readonly _pixelsReadout = element("span", "value");
+	private readonly _pixelsRow: HTMLElement;
 	private readonly _rehome = element("button", "danger");
 	private readonly _rehomeBox = element("div", "rehome-box");
 	private _look: Look | null = null;
@@ -182,17 +188,30 @@ export class CatPage {
 		const sizes = element("div", "sizes");
 		sizes.setAttribute("role", "radiogroup");
 		sizes.setAttribute("aria-label", "Size");
-		for (const size of [...NAMED_SIZES, "exact"] as const) {
-			const made = choice(
-				"size",
-				size === "exact" ? "" : SIZE_LABELS[size],
-				() => {
-					if (size !== "exact") editor.update(id, { size });
-				},
-			);
-			sizes.appendChild(made.label);
-			this._sizes.set(size, made);
+		for (const size of SIZE_CHOICES) {
+			const { label, input } = choice("size", SIZE_LABELS[size], () => {
+				const cat = editor.get(id);
+				if (!cat) return;
+				editor.update(id, {
+					size: size === "custom" ? customSize(cat.size) : size,
+				});
+			});
+			sizes.appendChild(label);
+			this._sizes.set(size, input);
 		}
+		this._pixels.type = "range";
+		this._pixels.min = String(CAT_SIZE_MIN);
+		this._pixels.max = String(CAT_SIZE_MAX);
+		this._pixels.setAttribute("aria-label", "Custom size in pixels");
+		this._pixels.addEventListener("input", () =>
+			editor.update(id, { size: Number(this._pixels.value) }),
+		);
+		this._pixelsRow = row(
+			"Custom size",
+			undefined,
+			this._pixels,
+			this._pixelsReadout,
+		);
 
 		// -- goodbye --------------------------------------------------------
 		this._rehome.addEventListener("click", onRehome);
@@ -208,6 +227,7 @@ export class CatPage {
 			row("Accessory", undefined, this._accessory),
 			this._colourRow,
 			row("Size", "next to the taskbar's icons", sizes),
+			this._pixelsRow,
 			this._rehomeBox,
 		);
 		this.refresh();
@@ -277,13 +297,12 @@ export class CatPage {
 		this._colourRow.hidden = !accessory;
 		if (accessory) this._colour.value = accessory.colour;
 
-		const size = typeof cat.size === "number" ? "exact" : cat.size;
-		for (const [name, { label, input, text }] of this._sizes) {
-			input.checked = name === size;
-			if (name !== "exact") continue;
-			label.hidden = size !== "exact";
-			text.textContent = `Exact (${cat.size} px)`;
-		}
+		const custom = typeof cat.size === "number";
+		const size = custom ? "custom" : cat.size;
+		for (const [name, input] of this._sizes) input.checked = name === size;
+		this._pixelsRow.hidden = !custom;
+		this._pixels.value = String(customSize(cat.size));
+		this._pixelsReadout.textContent = `${this._pixels.value} px`;
 
 		const { canRehome } = this._editor;
 		this._rehome.textContent = `Rehome ${cat.name}`;

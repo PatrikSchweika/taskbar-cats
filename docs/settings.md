@@ -20,8 +20,8 @@ Click a cat to open its page, where you can change:
 - **Accessory**: none, a collar, a collar with a bell, or a bow tie, in any
   colour.
 - **Size**, next to the icons on your dock or taskbar: *Small* is 75%, *Normal*
-  the same size and *Large* 130%. A cat that was given a size in pixels in an
-  older version keeps it until you pick another.
+  the same size and *Large* 130%. *Custom* sets an exact size from 16 to 128
+  pixels, which stays the same whatever size your icons are.
 
 **Rehome** lets a cat go, from the list or from its page. For about eight
 seconds you can press *Undo* to get the same cat back. Adopting or rehoming

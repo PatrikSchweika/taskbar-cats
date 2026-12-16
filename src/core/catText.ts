@@ -43,6 +43,7 @@ export const SIZE_LABELS = {
 	small: "Small",
 	normal: "Normal",
 	large: "Large",
+	custom: "Custom",
 } as const;
 
 const TAIL_WORDS: Readonly<Record<string, string>> = {

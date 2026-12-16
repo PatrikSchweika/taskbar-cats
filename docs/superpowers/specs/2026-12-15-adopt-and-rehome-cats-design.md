@@ -80,7 +80,7 @@ There is no cancel. Rehoming the cat is the way back.
  Fur          (o) (o) (o) (o) (o) (o) (custom)
  Tail         [ Fluffy            v ]
  Accessory    [ Collar with bell  v ]   Colour [#]
- Size         [ Small | Normal | Large ]
+ Size         [ Small | Normal | Large | Custom ]
 
               [ Rehome Miso ]
 ```
@@ -92,8 +92,9 @@ There is no cancel. Rehoming the cat is the way back.
   custom coat is still remembered when the user switches to another fur.
 - **Size** is relative to the dock's icons: small is 75%, normal is 100% (today's
   Auto) and large is 130%. The result stays within 16 to 128 pixels.
-- A cat that already has an exact pixel size keeps it. Its page shows a fourth
-  choice, "Exact (64 px)", until another size is picked.
+- *Custom* opens an exact size from 16 to 128 pixels, and starts from about the
+  size the cat had. A cat that already has an exact size keeps it and shows as
+  *Custom*. (Changed after review: at first only those cats had the choice.)
 - **Name** takes up to 24 characters. An empty name is not saved: the old one
   comes back when the user leaves the field, meaning the name it had when they
   entered it. Two cats may share a typed name. A longer name from an older
