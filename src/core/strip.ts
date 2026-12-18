@@ -9,10 +9,12 @@ export const STRIP_SLACK = 24;
 /** Room above the tallest cat for its name tag. */
 export const NAME_TAG_ROOM = 24;
 
-/** The strip's height: the taskbar, the tallest cat, and room for a tag. */
-export function stripHeight(taskbarH: number, monitorH: number): number {
+/**
+ * The strip's height: the taskbar or panel, the tallest cat, and room for a tag.
+ */
+export function stripHeight(barH: number, monitorH: number): number {
 	return Math.min(
 		monitorH,
-		Math.round(taskbarH + CAT_SIZE_MAX + STRIP_SLACK + NAME_TAG_ROOM),
+		Math.round(barH + CAT_SIZE_MAX + STRIP_SLACK + NAME_TAG_ROOM),
 	);
 }

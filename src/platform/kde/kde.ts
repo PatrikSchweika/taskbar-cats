@@ -5,9 +5,27 @@
  * they are imported, and src/core/ needs them. The build checks it.
  */
 import "./polyfills.js";
-// Nothing uses these two yet. Importing them makes the build put them through
-// the same loading as the finished script.
-import "../../core/colony.js";
-import "./assets.js";
+import { App, type Host } from "./app.js";
+import { manifest, svgs } from "./assets.js";
+import { CROWD, FAULT } from "./build.js";
 
-export { VERSION } from "./build.js";
+export { Alarms } from "./alarms.js";
+export { DEBUG, VERSION } from "./build.js";
+export { TickGuard } from "./guard.js";
+export { Meter } from "./meter.js";
+export { drawnSize } from "./sprites.js";
+
+/** Starts the cats. @param host what only QML can do. */
+export function createApp(
+	host: Omit<Host, "art" | "flags">,
+	stored: { settings: string; buttons: string },
+): App {
+	return new App(
+		{
+			...host,
+			art: { manifest, svgs },
+			flags: { crowd: CROWD, fault: FAULT },
+		},
+		stored,
+	);
+}

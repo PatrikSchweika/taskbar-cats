@@ -19,6 +19,12 @@ export interface LookIO<H> {
 	 * @param file the frame's own file name, like `walk_0.svg`.
 	 */
 	make(key: string, file: string, svg: string): Promise<H>;
+	/**
+	 * Compose one frame when there is time for it, for a platform that must not
+	 * be held up by many at once. Without this, each is composed as soon as its
+	 * files are read.
+	 */
+	run?<T>(job: () => T): Promise<T>;
 }
 
 interface Outfit<H> {
@@ -74,7 +80,6 @@ export class Wardrobe<H> {
 	}
 
 	private async _make(outfit: Outfit<H>): Promise<void> {
-		const { look } = outfit;
 		this._making++;
 		try {
 			outfit.frames = new Map(
@@ -84,7 +89,7 @@ export class Wardrobe<H> {
 							animation,
 							await Promise.all(
 								Array.from({ length: count }, (_, frame) =>
-									this._makeFrame(look, animation, frame),
+									this._makeFrame(outfit, animation, frame),
 								),
 							),
 						],
@@ -93,7 +98,7 @@ export class Wardrobe<H> {
 			);
 		} catch (e) {
 			// Dropped or destroyed while it was being made: nobody is waiting.
-			if (this._outfits.get(look.key) !== outfit) return;
+			if (!this._isWorn(outfit)) return;
 			this._onError(e);
 			// A plain cat beats an invisible one.
 			outfit.frames = new Map(
@@ -108,19 +113,28 @@ export class Wardrobe<H> {
 	}
 
 	private async _makeFrame(
-		look: Look,
+		outfit: Outfit<H>,
 		animation: string,
 		frame: number,
 	): Promise<H> {
+		const { look } = outfit;
 		const { base, layers } = lookPaths(look, animation, frame);
 		const [fur, ...worn] = await Promise.all(
 			[base, ...layers].map((path) => this._read(path)),
 		);
-		return this._io.make(
-			look.key,
-			`${animation}_${frame}.svg`,
-			composeFrame(look, fur ?? "", worn),
-		);
+		const compose = () => composeFrame(look, fur ?? "", worn);
+		const svg = this._io.run
+			? await this._io.run(() => {
+					// It may have been taken off while this waited for its turn.
+					if (!this._isWorn(outfit)) throw new Error("nobody wears it");
+					return compose();
+				})
+			: compose();
+		return this._io.make(look.key, `${animation}_${frame}.svg`, svg);
+	}
+
+	private _isWorn(outfit: Outfit<H>): boolean {
+		return this._outfits.get(outfit.look.key) === outfit;
 	}
 
 	private _read(path: string): Promise<string> {

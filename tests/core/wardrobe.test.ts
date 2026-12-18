@@ -136,4 +136,89 @@ describe("Wardrobe", () => {
 		assert.deepEqual(errors, []);
 		assert.deepEqual(wardrobe.frames(RED.key, "walk"), []);
 	});
+
+	describe("on a platform that says when to compose", () => {
+		const LOOKS = [BARE, RED, BLUE];
+
+		/** A wardrobe whose frames are kept as the SVG text they are made of. */
+		function sewing(run?: LookIO<string>["run"]) {
+			const made = new Map<string, string>();
+			const { wardrobe, errors } = harness({
+				make: async (key, file, svg) => {
+					made.set(`${key}/${file}`, svg);
+					return svg;
+				},
+				...(run && { run }),
+			});
+			return { wardrobe, made, errors };
+		}
+
+		/** Keeps every job until told to do them. */
+		function later() {
+			const jobs: (() => void)[] = [];
+			return {
+				jobs,
+				run: <T>(job: () => T) =>
+					new Promise<T>((resolve, reject) => {
+						jobs.push(() => {
+							try {
+								resolve(job());
+							} catch (e) {
+								reject(e);
+							}
+						});
+					}),
+			};
+		}
+
+		it("makes the same frames, each as one job", async () => {
+			const atOnce = sewing();
+			atOnce.wardrobe.wear(LOOKS);
+			await settle();
+
+			const { jobs, run } = later();
+			const inTurn = sewing(run);
+			inTurn.wardrobe.wear(LOOKS);
+			await settle();
+			assert.equal(jobs.length, 9);
+			assert.equal(inTurn.made.size, 0);
+			for (const job of jobs) job();
+			await settle();
+
+			assert.equal(atOnce.made.size, 9);
+			assert.deepEqual(inTurn.made, atOnce.made);
+			for (const { key } of LOOKS)
+				for (const animation of ["idle", "walk"])
+					assert.deepEqual(
+						inTurn.wardrobe.frames(key, animation),
+						atOnce.wardrobe.frames(key, animation),
+					);
+		});
+
+		it("makes nothing more of a look that nobody wears any longer", async () => {
+			const { jobs, run } = later();
+			const { wardrobe, made, errors } = sewing(run);
+			wardrobe.wear([RED]);
+			await settle();
+			wardrobe.wear([BLUE]);
+			await settle();
+			for (const job of jobs) job();
+			await settle();
+			assert.deepEqual(
+				[...made.keys()].sort(),
+				["idle_0", "idle_1", "walk_0"].map((name) => `${BLUE.key}/${name}.svg`),
+			);
+			assert.deepEqual(errors, []);
+		});
+
+		it("shows a plain cat when a job fails", async () => {
+			const { wardrobe, errors } = sewing(async () => {
+				throw new Error("torn");
+			});
+			wardrobe.wear([RED]);
+			await settle();
+			assert.deepEqual(wardrobe.frames(RED.key, "walk"), ["fur/walk_0.svg"]);
+			assert.equal(errors.length, 1);
+		});
+	});
 });

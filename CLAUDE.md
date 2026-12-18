@@ -4,3 +4,10 @@
 - To isolate a run, set `TMPDIR` and `XDG_DATA_HOME` for the script. Use the same `TMPDIR` for `start`, `shot` and `stop`.
 - Always run `tools/test-shell.sh stop` when you are done, also after a failure. Then check that `pgrep -a ibus-daemon` lists only the desktop's own daemon.
 - If the script can't do what you need, extend it rather than working around it.
+
+# Testing on KDE Plasma
+
+- Start headless Plasma only with `tools/test-plasma.sh`, which runs it in a container with no network and a memory limit. Never run `kwin_wayland` or `plasmashell` on this machine yourself.
+- Always run `tools/test-plasma.sh stop` when you are done, also after a failure. Then check that `docker ps -a` lists no `taskbar-cats-plasma`.
+- KWin keeps the code of the first script it loads. To try a new build, `start` again before `install`.
+- If the script can't do what you need, extend it rather than working around it.

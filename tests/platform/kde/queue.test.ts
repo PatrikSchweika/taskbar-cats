@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { WorkQueue } from "../../../src/platform/kde/queue.ts";
+import { turn } from "../../support/kde/harness.ts";
+
+describe("WorkQueue", () => {
+	it("does so many jobs at a time, in order", () => {
+		const queue = new WorkQueue();
+		const done: number[] = [];
+		for (let i = 0; i < 10; i++) void queue.add(() => done.push(i));
+		assert.deepEqual(done, []);
+		assert.equal(queue.run(4), true);
+		assert.deepEqual(done, [0, 1, 2, 3]);
+		assert.equal(queue.run(4), true);
+		assert.deepEqual(done, [0, 1, 2, 3, 4, 5, 6, 7]);
+		assert.equal(queue.run(4), false);
+		assert.deepEqual(done, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+	});
+
+	for (const [each, jobs] of [
+		[0, 4],
+		[3, 3],
+		[60, 1],
+	] as const)
+		it(`does ${jobs} of at most 4 in 8 ms when each takes ${each} ms`, () => {
+			let time = 1000;
+			let done = 0;
+			const queue = new WorkQueue();
+			for (let i = 0; i < 10; i++)
+				void queue.add(() => {
+					time += each;
+					done++;
+				});
+			assert.equal(
+				queue.run(4, 8, () => time),
+				true,
+			);
+			assert.equal(done, jobs);
+			// The rest is not lost.
+			while (queue.run(4, 8, () => time));
+			assert.equal(done, 10);
+		});
+
+	it("has nothing to do when empty", () => {
+		assert.equal(new WorkQueue().run(4), false);
+	});
+
+	it("gives back what a job returns", async () => {
+		const queue = new WorkQueue();
+		const answer = queue.add(() => 42);
+		queue.run(1);
+		assert.equal(await answer, 42);
+	});
+
+	it("rejects only the promise of a job that throws", async () => {
+		const queue = new WorkQueue();
+		const bad = queue.add(() => {
+			throw new Error("torn");
+		});
+		const good = queue.add(() => "whole");
+		assert.equal(queue.run(4), false);
+		await assert.rejects(bad, /torn/);
+		assert.equal(await good, "whole");
+	});
+
+	it("leaves a job that follows from another to a later run", async () => {
+		const queue = new WorkQueue();
+		let second = false;
+		void queue
+			.add(() => {})
+			.then(() =>
+				queue.add(() => {
+					second = true;
+				}),
+			);
+		assert.equal(queue.run(4), false);
+		await turn();
+		assert.equal(second, false);
+		assert.equal(queue.run(4), false);
+		assert.equal(second, true);
+	});
+
+	it("forgets what it had to do", () => {
+		const queue = new WorkQueue();
+		void queue.add(() => assert.fail("it ran"));
+		queue.clear();
+		assert.equal(queue.run(4), false);
+	});
+});
