@@ -21,32 +21,19 @@ RowLayout {
 	}
 
 	// What is changed while a slider is held is stored when it is let go.
-	function hold(pressed) {
-		popup.act("holding a slider", () => pressed ? popup.model.hold() : popup.model.release())
+	function hold(held) {
+		popup.act("holding a slider", () => held ? popup.model.hold() : popup.model.release())
 	}
 
 	spacing: Kirigami.Units.largeSpacing
 	Layout.fillWidth: true
 	Layout.topMargin: isHeading ? Kirigami.Units.largeSpacing : 0
 
-	ColumnLayout {
-		spacing: 0
-
-		Kirigami.Heading {
-			visible: entry.isHeading
-			text: entry.row.label.title
-			level: 4
-			Layout.fillWidth: true
-		}
-		QQC.Label {
-			visible: !entry.isHeading
-			// Not the hint, which says why.
-			enabled: entry.row.kind !== "switch" || entry.row.enabled
-			text: entry.row.label.title
-			wrapMode: Text.Wrap
-			Layout.fillWidth: true
-		}
-		Hint { text: entry.row.label.hint ?? "" }
+	RowText {
+		title: entry.row.label.title
+		hint: entry.row.label.hint ?? ""
+		isHeading: entry.isHeading
+		dimmed: entry.row.kind === "switch" && !entry.row.enabled
 	}
 
 	Loader {
@@ -75,7 +62,8 @@ RowLayout {
 				value: entry.value
 				Accessible.name: entry.row.label.title
 				onMoved: entry.set(value)
-				onPressedChanged: entry.hold(pressed)
+				onHeld: entry.hold(true)
+				onLetGo: entry.hold(false)
 			}
 		}
 	}
@@ -116,7 +104,8 @@ RowLayout {
 					place.last = value
 					entry.set(value)
 				}
-				onPressedChanged: entry.hold(pressed)
+				onHeld: entry.hold(true)
+				onLetGo: entry.hold(false)
 			}
 			QQC.CheckBox {
 				text: "Auto"
@@ -141,15 +130,11 @@ RowLayout {
 	Component {
 		id: season
 
-		QQC.ComboBox {
-			model: entry.row.choices
-			textRole: "text"
-			// As with the sliders, the wheel is for the page.
-			wheelEnabled: false
-			valueRole: "value"
-			currentIndex: entry.row.choices.findIndex(choice => choice.value === entry.value)
-			Accessible.name: entry.row.label.title
-			onActivated: entry.set(currentValue)
+		DropDown {
+			choices: entry.row.choices
+			picked: entry.value
+			name: entry.row.label.title
+			onPick: value => entry.set(value)
 		}
 	}
 

@@ -15,6 +15,10 @@ QQC.ItemDelegate {
 	readonly property string name: cat?.name ?? ""
 
 	padding: Kirigami.Units.smallSpacing
+	// KDE's list items leave the Tab key to their list, and this is in none.
+	focusPolicy: Qt.StrongFocus
+	Keys.onReturnPressed: click()
+	Keys.onEnterPressed: click()
 	Accessible.name: name
 	onClicked: popup.act("opening a cat's page", () => popup.model.open(cat.id))
 

@@ -7,13 +7,22 @@
  */
 import { CatEditor } from "../../core/catEditor.js";
 import { describeCat } from "../../core/catText.js";
+import type { Coat } from "../../core/coat.js";
 import { type Look, resolveCatLook } from "../../core/looks.js";
 import { Rehoming } from "../../core/rehoming.js";
 import { currentSeason, type Season } from "../../core/season.js";
 import { previewAnimation } from "../../core/sprites.js";
 import type { Rect } from "../../core/types.js";
 import type { App, Host } from "./app.js";
+import { CatEdits } from "./catEdits.js";
 import type { Choice } from "./desktop.js";
+import {
+	type CatPageValues,
+	type ColourPart,
+	furLooks,
+	pageOf,
+	type SizeChoice,
+} from "./page.js";
 import { popupPlace } from "./popupPlace.js";
 import type { WorkQueue } from "./queue.js";
 import {
@@ -41,18 +50,23 @@ export interface CatRow {
 export class PopupModel {
 	/** Called whenever {@link revision} has gone up. */
 	onChange: () => void = () => {};
+	/** For what needs no more than it has. The rest is below. */
+	readonly editor: CatEditor;
 
 	private readonly _store: SettingsStore;
 	private readonly _now: () => number;
 	private readonly _queue: WorkQueue;
-	private readonly _editor: CatEditor;
+	private readonly _edits: CatEdits;
 	private readonly _rehoming: Rehoming;
 	/** Apart from the panel's, as these need one animation and not all. */
 	private readonly _sprites: Sprites;
+	/** The furs to pick from. One picture of each is enough, as they sit still. */
+	private readonly _stills: Sprites;
 	private readonly _animation: string;
+	/** The furs on the page that was open last. */
+	private _furs: Look[] = [];
 	private _revision = 0;
 	private _sections: Section[] = [];
-	private _openCat: string | null = null;
 	/** When a cat was last rehomed. */
 	private _rehomedAt = Number.NEGATIVE_INFINITY;
 	private _isOpen = false;
@@ -67,28 +81,31 @@ export class PopupModel {
 		this._queue = queue;
 		const { name, count } = previewAnimation(host.art.manifest);
 		this._animation = name;
-		this._sprites = new Sprites(
-			{
-				manifest: {
-					...host.art.manifest,
-					animations: { [name]: count },
-					props: {},
+		const previews = (frames: number) =>
+			new Sprites(
+				{
+					manifest: {
+						...host.art.manifest,
+						animations: { [name]: frames },
+						props: {},
+					},
+					svgs: host.art.svgs,
 				},
-				svgs: host.art.svgs,
-			},
-			(job) => queue.add(job, true),
-			(error) => host.log(`cannot dress a cat in the settings: ${error}`),
-		);
-		this._editor = new CatEditor(this._store.settings.cats, (cats) => {
+				(job) => queue.add(job, true),
+				(error) => host.log(`cannot dress a cat in the settings: ${error}`),
+			);
+		this._sprites = previews(count);
+		this._stills = previews(Math.min(1, count));
+		this.editor = new CatEditor(this._store.settings.cats, (cats) => {
 			this._store.update({ cats });
 		});
-		this._rehoming = new Rehoming(this._editor, host.after, () =>
+		this._edits = new CatEdits(this.editor, this._store);
+		this._rehoming = new Rehoming(this.editor, host.after, () =>
 			this._changed(),
 		);
 		this._store.onChange(({ cats }) => {
-			this._editor.load(cats);
-			if (this._openCat && !this._editor.get(this._openCat)) this._leavePage();
-			this._dress();
+			this.editor.load(cats);
+			if (this.openCat && !this._edits.cat) this._edits.leave();
 			this._changed();
 		});
 	}
@@ -134,7 +151,7 @@ export class PopupModel {
 
 	get cats(): CatRow[] {
 		const looks = this._looks();
-		return this._editor.cats.map((cat, i) => ({
+		return this.editor.cats.map((cat, i) => ({
 			id: cat.id,
 			name: cat.name,
 			about: describeCat(cat),
@@ -143,11 +160,11 @@ export class PopupModel {
 	}
 
 	get canAdopt(): boolean {
-		return this._editor.canAdopt;
+		return this.editor.canAdopt;
 	}
 
 	get canRehome(): boolean {
-		return this._editor.canRehome;
+		return this.editor.canRehome;
 	}
 
 	/** Who just left. As long as it says so, {@link undo} works. */
@@ -157,27 +174,27 @@ export class PopupModel {
 
 	/** The cat whose page is open, instead of the list and the settings. */
 	get openCat(): string | null {
-		return this._openCat;
+		return this._edits.openCat;
 	}
 
 	/** Take in a new cat, and show who it is. */
 	adopt(): void {
 		this.back();
 		this._rehoming.drop();
-		const cat = this._editor.adopt();
+		const cat = this.editor.adopt();
 		if (cat) this.open(cat.id);
 	}
 
 	open(id: string): void {
-		if (id === this._openCat || !this._editor.get(id)) return;
-		if (this._openCat) this._leavePage();
-		this._openCat = id;
+		if (id === this.openCat || !this.editor.get(id)) return;
+		if (this.openCat) this._edits.leave();
+		this._edits.open(id);
 		this._changed();
 	}
 
 	back(): void {
-		if (!this._openCat) return;
-		this._leavePage();
+		if (!this.openCat) return;
+		this._edits.leave();
 		this._changed();
 	}
 
@@ -186,7 +203,7 @@ export class PopupModel {
 	 * it must not go with the same double click: undo brings back only one.
 	 */
 	rehome(id: string): void {
-		if (!this._editor.canRehome) return;
+		if (!this.editor.canRehome) return;
 		const now = this._now();
 		const since = now - this._rehomedAt;
 		// Less than nothing when the clock was set back.
@@ -197,6 +214,70 @@ export class PopupModel {
 
 	undo(): void {
 		this._rehoming.undo();
+	}
+
+	// -- a cat's own page -----------------------------------------------------
+
+	/** The page of {@link openCat}. Null while the list is there instead. */
+	get page(): CatPageValues | null {
+		const { cat } = this._edits;
+		if (!cat) return null;
+		return pageOf(
+			cat,
+			this._store.settings,
+			this._season(),
+			this._edits.accessoryColour,
+			this.editor.canUndoRoll(cat.id),
+		);
+	}
+
+	pickFur(fur: string): void {
+		this._edits.pickFur(fur);
+	}
+
+	setCoat(patch: Partial<Coat>): void {
+		this._edits.setCoat(patch);
+	}
+
+	/**
+	 * @param name "" to take it off.
+	 * @param colour the one it had last, unless another is picked.
+	 */
+	setAccessory(name: string, colour?: string): void {
+		this._edits.setAccessory(name, colour);
+	}
+
+	/** @param size in pixels, or one of the names. */
+	setSize(size: SizeChoice | number): void {
+		this._edits.setSize(size);
+	}
+
+	/**
+	 * A colour the slider passes over, or what is in the field so far. Nobody
+	 * wears it until {@link takeColour}, as each one would have to be composed.
+	 */
+	pickColour(part: ColourPart, colour: string): void {
+		this._edits.pickColour(part, colour);
+	}
+
+	/** The slider was let go or the field left. What is no colour is forgotten. */
+	takeColour(): void {
+		this._edits.takeColour();
+	}
+
+	/** The field with the name got the focus. */
+	beginName(): void {
+		this._edits.beginName();
+	}
+
+	/** It changed. As with a slider, this counts at once and is stored later. */
+	typeName(text: string): void {
+		this._edits.typeName(text);
+	}
+
+	/** It lost the focus. What the cat is called now is what it should show. */
+	endName(): void {
+		this._edits.endName();
 	}
 
 	// -- the window -----------------------------------------------------------
@@ -221,21 +302,20 @@ export class PopupModel {
 	opened(): void {
 		this._isOpen = true;
 		this._screen = this._choice?.screen.name ?? null;
-		this._dress();
 		// Also for what changed by itself, like the season.
 		this._changed();
 	}
 
 	/** It went away, however that came about. The page stays open behind it. */
 	closed(): void {
-		this.release();
-		if (!this._isOpen) return;
+		const wasOpen = this._isOpen;
+		// First, so that nothing is dressed for it any more.
 		this._isOpen = false;
-		if (this._openCat) this._editor.endName(this._openCat);
+		this._edits.end();
+		if (!wasOpen) return;
 		// What is whole is kept for the next time.
-		this._sprites.wear(
-			this._looks().filter(({ key }) => this._sprites.isWhole(key)),
-		);
+		this._sprites.wear(this._whole());
+		this._stills.wear(this._wholeFurs());
 		this._queue.dropLater();
 	}
 
@@ -245,22 +325,25 @@ export class PopupModel {
 		return frames[index % frames.length] ?? "";
 	}
 
+	/** A fur's picture, or "" while there is none. */
+	still(look: string): string {
+		return this._stills.frames(look, this._animation)[0] ?? "";
+	}
+
 	/** Whether any preview is still being made. */
 	get dressing(): boolean {
-		return this._sprites.dressing;
+		return this._sprites.dressing || this._stills.dressing;
 	}
 
 	destroy(): void {
+		// What draws this is on its way out too.
+		this.onChange = () => {};
 		this.closed();
 		this._sprites.destroy();
+		this._stills.destroy();
 	}
 
 	// -- inside ---------------------------------------------------------------
-
-	private _leavePage(): void {
-		this._openCat = null;
-		this._editor.leavePage();
-	}
 
 	private _season(): Season | null {
 		return currentSeason(this._store.settings.season, new Date(this._now()));
@@ -270,17 +353,40 @@ export class PopupModel {
 	private _looks(): Look[] {
 		const { settings } = this._store;
 		const season = this._season();
-		return this._editor.cats.map((cat) =>
-			resolveCatLook(cat, settings, season),
-		);
+		return this.editor.cats.map((cat) => resolveCatLook(cat, settings, season));
 	}
 
-	/** Make the previews, if there is anybody to see them. */
+	/** Those of the list, and of the open page, that have their pictures. */
+	private _whole(): Look[] {
+		return this._looks().filter(({ key }) => this._sprites.isWhole(key));
+	}
+
+	private _wholeFurs(): Look[] {
+		return this._furs.filter(({ key }) => this._stills.isWhole(key));
+	}
+
+	/**
+	 * Make the previews, if there is anybody to see them. Of those behind the page
+	 * or the list that is open, only what is there already is kept.
+	 */
 	private _dress(): void {
-		if (this._isOpen) this._sprites.wear(this._looks());
+		if (!this._isOpen) return;
+		const { cat } = this._edits;
+		const looks = this._looks();
+		if (!cat) {
+			this._sprites.wear(looks);
+			this._stills.wear(this._wholeFurs());
+			return;
+		}
+		const own = looks.filter((_, i) => this.editor.cats[i]?.id === cat.id);
+		this._sprites.wear([...own, ...this._whole()]);
+		this._furs = furLooks(cat).map(({ look }) => look);
+		this._stills.wear(this._furs);
 	}
 
 	private _changed(): void {
+		this._edits.changed();
+		this._dress();
 		this._revision++;
 		this.onChange();
 	}

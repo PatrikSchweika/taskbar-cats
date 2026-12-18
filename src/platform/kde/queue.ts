@@ -8,7 +8,8 @@
  */
 
 interface Job {
-	run(): void;
+	/** @returns whether it was done, and did not fail. */
+	run(): boolean;
 	drop(): void;
 }
 
@@ -27,8 +28,10 @@ export class WorkQueue {
 				run() {
 					try {
 						resolve(job());
+						return true;
 					} catch (e) {
 						reject(e);
+						return false;
 					}
 				},
 				drop: () => reject(new Error("the work was dropped")),
@@ -37,7 +40,9 @@ export class WorkQueue {
 	}
 
 	/**
-	 * Do this many of them, or fewer if that takes too long.
+	 * Do this many of them, or fewer if that takes too long. One that fails does
+	 * not count: mostly that is for a look nobody wears any more, and they would
+	 * hold up the one that was picked since.
 	 *
 	 * @param ms after which no other is started. The first always is, or work
 	 * that is slow would never get done.
@@ -46,11 +51,12 @@ export class WorkQueue {
 	 */
 	run(jobs: number, ms = Infinity, now: () => number = () => 0): boolean {
 		const end = now() + ms;
-		for (let done = 0; done < jobs; done++) {
-			if (done > 0 && now() >= end) break;
+		let done = 0;
+		for (let started = 0; done < jobs; started++) {
+			if (started > 0 && now() >= end) break;
 			const job = this._jobs.shift() ?? this._later.shift();
 			if (!job) break;
-			job.run();
+			if (job.run()) done++;
 		}
 		return this._jobs.length + this._later.length > 0;
 	}

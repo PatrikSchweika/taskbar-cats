@@ -11,6 +11,8 @@
 #   tools/test-plasma.sh run qdbus-qt6 org.kde.KWin /KWin supportInformation
 #   tools/test-plasma.sh point 640,690,2 click # x,y,seconds to get there
 #   tools/test-plasma.sh point 900,400,1 wheel,5   # scroll down five notches
+#   tools/test-plasma.sh point 900,400,1 wheel,1,15         # a notch in 15 events
+#   tools/test-plasma.sh point 900,400,1 swipe,900,200,0.5  # with a finger, from there
 #   tools/test-plasma.sh key 29,56,46          # held together: Ctrl+Alt+C
 #   tools/test-plasma.sh key 1                 # Escape
 #   tools/test-plasma.sh type "Miso 2"         # what a US keyboard has
@@ -180,7 +182,7 @@ shot() {
 
 usage() {
     echo "usage: $0 start [screens] [scale] [size] | restart | stop | install |" >&2
-    echo "       point <x,y,secs|down|up|click|right|wheel,notches>... |" >&2
+    echo "       point <x,y,secs|down|up|click|right|wheel,notches[,events]|swipe,x,y,secs>... |" >&2
     echo "       key <code[,code]>... | type <text> | shortcut <name> | colours <scheme> |" >&2
     echo "       shot <file> [x,y,w,h] [zoom] | log | run [-d] <command>..." >&2
     exit 1

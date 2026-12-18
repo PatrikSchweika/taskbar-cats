@@ -64,6 +64,36 @@ describe("WorkQueue", () => {
 		assert.equal(await good, "whole");
 	});
 
+	it("does not count those that come to nothing", async () => {
+		// As with fur that was changed again before it was made.
+		const queue = new WorkQueue();
+		const bad = Array.from({ length: 10 }, () =>
+			queue.add(() => {
+				throw new Error("nobody wears it");
+			}),
+		);
+		let done = 0;
+		for (let i = 0; i < 5; i++) void queue.add(() => done++);
+		assert.equal(queue.run(4), true);
+		assert.equal(done, 4);
+		for (const job of bad) await assert.rejects(job, /nobody/);
+	});
+
+	it("takes no longer over those either", async () => {
+		let time = 0;
+		const queue = new WorkQueue();
+		const bad = Array.from({ length: 10 }, () =>
+			queue.add(() => {
+				time += 3;
+				throw new Error("slow and torn");
+			}),
+		);
+		queue.run(4, 8, () => time);
+		assert.equal(time, 9);
+		while (queue.run(4, 8, () => time));
+		for (const job of bad) await assert.rejects(job, /torn/);
+	});
+
 	it("leaves a job that follows from another to a later run", async () => {
 		const queue = new WorkQueue();
 		let second = false;

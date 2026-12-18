@@ -1,8 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { MAX_CATS } from "../../../src/core/cats.ts";
-import { AUTO_POSITION, type Settings } from "../../../src/core/config.ts";
+import {
+	CAT_SIZE_MAX,
+	type CatRecord,
+	customSize,
+	MAX_CATS,
+} from "../../../src/core/cats.ts";
+import { FUR_LABELS, TEMPERAMENT_LINES } from "../../../src/core/catText.ts";
+import {
+	type Coat,
+	CUSTOM_PALETTE,
+	coatOfPalette,
+	DEFAULT_ACCESSORY_COLOUR,
+	FURS,
+} from "../../../src/core/coat.ts";
+import {
+	AUTO_POSITION,
+	defaultSettings,
+	type Settings,
+} from "../../../src/core/config.ts";
 import { UNDO_MS } from "../../../src/core/rehoming.ts";
 import type { App } from "../../../src/platform/kde/app.ts";
 import type { Row } from "../../../src/platform/kde/rows.ts";
@@ -47,6 +64,36 @@ function positions(app: App): Row[] {
 
 function storedLast(host: FakeHost): Record<string, unknown> {
 	return JSON.parse(host.saved.settings.at(-1) ?? "{}");
+}
+
+const COAT = "stripes #101010 #202020 #303030";
+
+/** Three cats with the first one's page open. */
+function onPage(
+	first: Partial<CatRecord>,
+	settings: Record<string, unknown> = {},
+) {
+	const it = setup({ cats: makeCats(3, [first]), ...settings });
+	it.popup.opened();
+	it.popup.open(it.popup.cats[0]?.id ?? "");
+	return {
+		...it,
+		cat: (i = 0) => it.app.store.settings.cats[i] as CatRecord,
+		page: () => {
+			const { page } = it.popup;
+			assert.ok(page);
+			return page;
+		},
+	};
+}
+type Page = ReturnType<typeof onPage>;
+
+function storedCats(host: FakeHost): Partial<CatRecord>[] {
+	return (storedLast(host).cats ?? []) as Partial<CatRecord>[];
+}
+
+function namesIn(host: FakeHost): unknown[] {
+	return storedCats(host).map(({ name }) => name);
 }
 
 describe("PopupModel", () => {
@@ -289,14 +336,349 @@ describe("PopupModel", () => {
 		it("is closed once the cat is gone", () => {
 			const { app, popup } = setup();
 			popup.open(popup.cats[2]?.id ?? "");
+			assert.ok(popup.page);
 			app.store.update({ cats: makeCats(2) });
 			assert.equal(popup.openCat, null);
+			assert.equal(popup.page, null);
 		});
 
 		it("does not open for nobody", () => {
 			const { popup } = setup();
 			popup.open("nobody");
 			assert.equal(popup.openCat, null);
+			assert.equal(popup.page, null);
+		});
+
+		it("says what the cat is like and looks like", () => {
+			const { cat, page } = onPage({
+				name: "Miso",
+				fur: "calico",
+				accessory: "bell #2E86AB",
+				temperament: "lazy",
+			});
+			const shown = page();
+			assert.deepEqual(shown.cat, cat());
+			assert.equal(shown.line, TEMPERAMENT_LINES.lazy);
+			assert.equal(shown.accessory, "bell");
+			assert.equal(shown.accessoryColour, "#2e86ab");
+			assert.equal(shown.showColour, true);
+			assert.equal(shown.size, "normal");
+			assert.equal(shown.showCoat, false);
+			assert.equal(shown.canUndoRoll, false);
+			assert.deepEqual(
+				shown.furs.map(({ fur, label }) => [fur, label]),
+				[...FURS, CUSTOM_PALETTE].map((fur) => [fur, FUR_LABELS[fur]]),
+			);
+		});
+
+		it("shows the season's hat on the cat and not on the furs", () => {
+			const { page } = onPage({ fur: "white" }, { season: "christmas" });
+			assert.match(page().look, /santa-hat/);
+			for (const { look } of page().furs) assert.doesNotMatch(look, /hat/);
+		});
+	});
+
+	describe("a cat's fur", () => {
+		it("becomes its own from the coat it wears", () => {
+			const { cat, page, popup } = onPage({ fur: "siamese" });
+			popup.pickFur(CUSTOM_PALETTE);
+			assert.equal(cat().fur, CUSTOM_PALETTE);
+			assert.deepEqual(page().coat, coatOfPalette("siamese"));
+			assert.equal(page().showCoat, true);
+		});
+
+		it("is as it was when another was tried in between", () => {
+			const { page, popup } = onPage({ fur: "siamese" });
+			popup.pickFur(CUSTOM_PALETTE);
+			popup.setCoat({ pattern: "patches", eyes: "#112233" });
+			const { coat } = page();
+			popup.pickFur("black");
+			assert.equal(page().showCoat, false);
+			popup.pickFur(CUSTOM_PALETTE);
+			assert.deepEqual(page().coat, coat);
+			assert.deepEqual(coat, {
+				...coatOfPalette("siamese"),
+				pattern: "patches",
+				eyes: "#112233",
+			});
+		});
+
+		it("has markings only with a pattern", () => {
+			const { page, popup } = onPage({ fur: "calico" });
+			assert.equal(page().showMarkings, false);
+			popup.pickFur(CUSTOM_PALETTE);
+			assert.equal(page().showMarkings, true);
+			popup.setCoat({ pattern: "plain" });
+			assert.equal(page().showMarkings, false);
+			assert.equal(page().showCoat, true);
+		});
+
+		it("is not changed into one there is not", () => {
+			const { app, popup } = onPage({ fur: "calico" });
+			popup.pickFur(CUSTOM_PALETTE);
+			const before = app.store.settings;
+			popup.pickFur("tartan");
+			popup.setCoat({ fur: "red" });
+			popup.setCoat({ pattern: "tartan" } as unknown as Partial<Coat>);
+			assert.equal(app.store.settings, before);
+		});
+	});
+
+	describe("an accessory", () => {
+		it("comes in the colour that was picked last", () => {
+			const { cat, page, popup } = onPage({ accessory: "" });
+			assert.equal(page().showColour, false);
+			popup.setAccessory("collar");
+			assert.equal(cat().accessory, `collar ${DEFAULT_ACCESSORY_COLOUR}`);
+			assert.equal(page().showColour, true);
+			popup.setAccessory("collar", "#2e86ab");
+			popup.setAccessory("bow");
+			assert.equal(cat().accessory, "bow #2e86ab");
+			popup.setAccessory("");
+			assert.equal(cat().accessory, "");
+			assert.equal(page().accessory, "");
+			popup.setAccessory("bell");
+			assert.equal(cat().accessory, "bell #2e86ab");
+		});
+
+		it("takes no colour from another cat", () => {
+			const { cat, popup } = onPage({ accessory: "collar #2e86ab" });
+			popup.open(popup.cats[1]?.id ?? "");
+			popup.setAccessory("bow");
+			assert.equal(cat(1).accessory, `bow ${DEFAULT_ACCESSORY_COLOUR}`);
+		});
+
+		it("is not changed into one there is not", () => {
+			const { app, popup } = onPage({ accessory: "collar #2e86ab" });
+			const before = app.store.settings;
+			popup.setAccessory("crown");
+			popup.setAccessory("bow", "blue");
+			assert.equal(app.store.settings, before);
+		});
+	});
+
+	describe("a cat's size", () => {
+		for (const size of ["small", "normal", "large"] as const)
+			it(`of its own starts from what ${size} is`, () => {
+				const { cat, page, popup } = onPage({ size });
+				assert.equal(page().size, size);
+				assert.equal(page().pixels, customSize(size));
+				popup.setSize("custom");
+				assert.equal(cat().size, customSize(size));
+				assert.equal(page().size, "custom");
+			});
+
+		it("is a whole number within bounds, or one of the names", () => {
+			const { app, cat, page, popup } = onPage({ size: 60 });
+			popup.setSize(70.4);
+			assert.equal(cat().size, 70);
+			assert.equal(page().pixels, 70);
+			popup.setSize(5000);
+			assert.equal(cat().size, CAT_SIZE_MAX);
+			const before = app.store.settings;
+			popup.setSize(Number.NaN);
+			popup.setSize("huge" as "large");
+			assert.equal(app.store.settings, before);
+			popup.setSize("small");
+			assert.equal(cat().size, "small");
+		});
+
+		it("is stored once the slider is let go", () => {
+			const { host, popup } = onPage({ size: 60 });
+			popup.hold();
+			for (const size of [61, 62, 63]) popup.setSize(size);
+			assert.deepEqual(host.saved.settings, []);
+			popup.release();
+			assert.equal(host.saved.settings.length, 1);
+		});
+	});
+
+	describe("a name", () => {
+		it("is the old one again when the popup closes on an empty field", () => {
+			const { cat, host, popup } = onPage({ name: "Miso" });
+			popup.beginName();
+			popup.typeName("Mi");
+			popup.typeName("");
+			popup.closed();
+			assert.equal(cat().name, "Miso");
+			assert.deepEqual(namesIn(host), ["Miso", "Cat 2", "Cat 3"]);
+			// The field was left, so that this is nobody's old name any more.
+			popup.opened();
+			popup.typeName("");
+			assert.equal(cat().name, "Miso");
+		});
+
+		it("is kept when the popup closes while it is typed", () => {
+			const { cat, host, popup } = onPage({ name: "Miso" });
+			popup.beginName();
+			popup.typeName("Tom");
+			popup.closed();
+			assert.equal(cat().name, "Tom");
+			assert.deepEqual(namesIn(host), ["Tom", "Cat 2", "Cat 3"]);
+		});
+
+		it("shows with every letter, and is stored when the field is left", () => {
+			const { cat, host, popup } = onPage({ name: "Miso" });
+			popup.beginName();
+			for (const text of ["T", "To", "Tom "]) popup.typeName(text);
+			assert.equal(cat().name, "Tom");
+			assert.equal(popup.cats[0]?.name, "Tom");
+			assert.deepEqual(host.saved.settings, []);
+			popup.endName();
+			assert.equal(host.saved.settings.length, 1);
+			assert.deepEqual(namesIn(host), ["Tom", "Cat 2", "Cat 3"]);
+		});
+
+		it("is stored when the script is unloaded or the page is left", () => {
+			for (const leave of [
+				({ app }: Page) => app.destroy(),
+				({ popup }: Page) => popup.back(),
+			]) {
+				const it = onPage({ name: "Miso" });
+				it.popup.beginName();
+				it.popup.typeName("Tom");
+				leave(it);
+				assert.deepEqual(namesIn(it.host), ["Tom", "Cat 2", "Cat 3"]);
+			}
+		});
+
+		it("can be anybody's when no page is open", () => {
+			const { popup } = setup();
+			popup.beginName();
+			popup.typeName("Tom");
+			popup.endName();
+			assert.equal(popup.cats[0]?.name, "Cat 1");
+		});
+	});
+
+	describe("a colour that is being picked", () => {
+		const picking = () => {
+			const it = onPage({ fur: "black", accessory: "bow #2e86ab" });
+			it.popup.pickFur(CUSTOM_PALETTE);
+			it.host.saved.settings.length = 0;
+			return it;
+		};
+
+		it("is only worn once the slider is let go", () => {
+			const { app, host, page, popup } = picking();
+			const before = app.store.settings;
+			for (const colour of ["#101010", "#202020", "#303030"])
+				popup.pickColour("fur", colour);
+			assert.equal(app.store.settings, before);
+			popup.takeColour();
+			assert.equal(page().coat.fur, "#303030");
+			assert.equal(host.saved.settings.length, 1);
+			popup.takeColour();
+			assert.equal(host.saved.settings.length, 1);
+		});
+
+		it("is for the part it was picked for", () => {
+			const { cat, page, popup } = picking();
+			popup.setCoat({ pattern: "stripes" });
+			for (const [part, colour] of [
+				["fur", "#111111"],
+				["markings", "#222222"],
+				["eyes", "#333333"],
+				["accessory", "#444444"],
+			] as const) {
+				popup.pickColour(part, colour);
+				popup.takeColour();
+			}
+			assert.deepEqual(page().coat, {
+				pattern: "stripes",
+				fur: "#111111",
+				markings: "#222222",
+				eyes: "#333333",
+			});
+			assert.equal(cat().accessory, "bow #444444");
+		});
+
+		it("is worn before another part's is picked", () => {
+			// Nothing said that the first slider was let go.
+			const { page, popup } = picking();
+			popup.pickColour("fur", "#111111");
+			popup.pickColour("fur", "#222222");
+			const { fur } = page().coat;
+			assert.notEqual(fur, "#222222");
+			popup.pickColour("eyes", "#333333");
+			assert.equal(page().coat.fur, "#222222");
+			assert.notEqual(page().coat.eyes, "#333333");
+			popup.takeColour();
+			assert.equal(page().coat.fur, "#222222");
+			assert.equal(page().coat.eyes, "#333333");
+		});
+
+		it("counts in capitals, and not at all when it is none", () => {
+			const { app, page, popup } = picking();
+			popup.pickColour("eyes", "#ABCDEF");
+			popup.takeColour();
+			assert.equal(page().coat.eyes, "#abcdef");
+			const before = app.store.settings;
+			for (const text of ["", "red", "#12345", "#1234567", "123456"]) {
+				popup.pickColour("eyes", text);
+				popup.takeColour();
+			}
+			assert.equal(app.store.settings, before);
+		});
+
+		for (const [what, leave] of [
+			["the popup closes", ({ popup }: Page) => popup.closed()],
+			["the script is unloaded", ({ app }: Page) => app.destroy()],
+			["the page is left", ({ popup }: Page) => popup.back()],
+			[
+				"another cat's page opens",
+				({ popup }: Page) => popup.open(popup.cats[1]?.id ?? ""),
+			],
+		] as const)
+			it(`is not lost when ${what}`, () => {
+				const it = picking();
+				it.popup.pickColour("fur", "#123456");
+				leave(it);
+				assert.match(String(storedCats(it.host)[0]?.coat), /^plain #123456 /);
+				assert.equal(storedCats(it.host).length, 3);
+
+				const other = picking();
+				other.popup.pickColour("fur", "#12");
+				leave(other);
+				assert.deepEqual(other.host.saved.settings, []);
+			});
+
+		it("goes with a cat that is gone", () => {
+			const { app, cat, popup } = picking();
+			popup.pickColour("fur", "#123456");
+			app.store.update({ cats: makeCats(3).slice(1) });
+			popup.takeColour();
+			assert.equal(cat().coat, "");
+			assert.equal(cat(1).coat, "");
+		});
+
+		it("does not put on an accessory", () => {
+			const { cat, popup } = onPage({ accessory: "" });
+			popup.pickColour("accessory", "#123456");
+			popup.takeColour();
+			assert.equal(cat().accessory, "");
+		});
+
+		it("tells nobody once all is being taken away", () => {
+			const { app, popup } = picking();
+			let told = 0;
+			popup.onChange = () => told++;
+			popup.pickColour("fur", "#123456");
+			app.destroy();
+			assert.equal(told, 0);
+		});
+	});
+
+	describe("a surprise", () => {
+		it("can be taken back", () => {
+			const { cat, page, popup } = onPage({ fur: "black" });
+			const before = cat();
+			popup.editor.surprise(before.id);
+			assert.notDeepEqual(cat(), before);
+			assert.equal(page().canUndoRoll, true);
+			popup.editor.undoRoll(before.id);
+			assert.deepEqual(cat(), before);
+			assert.equal(page().canUndoRoll, false);
 		});
 	});
 
@@ -386,6 +768,91 @@ describe("PopupModel", () => {
 		});
 	});
 
+	describe("the previews on a page", () => {
+		/** Everything dressed, with a list of the frames made from then on. */
+		const dressed = async (on: Partial<CatRecord> = {}) => {
+			const made: string[] = [];
+			const art = watchedArt((path) => made.push(path));
+			const it = setup({ cats: makeCats(3, [on]) }, { art });
+			it.popup.opened();
+			await dress(it.app);
+			made.length = 0;
+			return { ...it, made };
+		};
+		const openFirst = ({ popup }: { popup: App["popup"] }) =>
+			popup.open(popup.cats[0]?.id ?? "");
+
+		it("are one picture of each fur, and the cat as it walks", async () => {
+			const it = await dressed({ fur: "white", tail: "long" });
+			openFirst(it);
+			await dress(it.app);
+			const { page } = it.popup;
+			assert.ok(page);
+			assert.equal(it.made.length, page.furs.length);
+			const stills = page.furs.map(({ look }) => it.popup.still(look));
+			for (const still of stills) assert.match(still, /^data:/);
+			// Custom starts as the fur it wears, in other shades.
+			assert.equal(new Set(stills).size, page.furs.length);
+			assert.match(it.popup.frame(page.look, 1), /^data:/);
+		});
+
+		it("are only made anew for what changed", async () => {
+			const it = await dressed({ fur: "custom", coat: COAT });
+			openFirst(it);
+			await dress(it.app);
+			run(it.app, it.host, PLAIN);
+			it.made.length = 0;
+			it.popup.setCoat({ eyes: "#123456" });
+			await dress(it.app);
+			const { walk } = it.host.art.manifest.animations;
+			assert.equal(it.made.length, (walk ?? 0) + 1);
+		});
+
+		it("leave the list alone until it is back", async () => {
+			const it = await dressed();
+			openFirst(it);
+			await dress(it.app);
+			it.made.length = 0;
+			const [first, second, third] = it.app.store.settings.cats;
+			const cats = [first, { ...second, fur: "white", tail: "long" }, third];
+			it.app.store.update({ cats } as Partial<Settings>);
+			await dress(it.app);
+			assert.deepEqual(it.made, []);
+			it.popup.back();
+			// The other rows have theirs at once.
+			assert.match(it.popup.frame(it.popup.cats[2]?.look ?? "", 0), /^data:/);
+			await dress(it.app);
+			assert.equal(it.made.length, it.host.art.manifest.animations.walk);
+		});
+
+		it("stop being made when the page is left, and go on after", async () => {
+			const it = await dressed();
+			openFirst(it);
+			await turn();
+			it.popup.back();
+			assert.equal(it.app.dressing, false);
+			await dress(it.app);
+			assert.deepEqual(it.made, []);
+			openFirst(it);
+			await dress(it.app);
+			for (const { look } of it.popup.page?.furs ?? [])
+				assert.match(it.popup.still(look), /^data:/);
+			assert.deepEqual(it.host.logged, []);
+		});
+
+		it("are kept while the popup is closed", async () => {
+			const it = await dressed();
+			openFirst(it);
+			await dress(it.app);
+			it.popup.closed();
+			it.made.length = 0;
+			it.popup.opened();
+			await dress(it.app);
+			assert.deepEqual(it.made, []);
+			assert.equal(it.popup.still("no such look"), "");
+		});
+	});
+
 	describe("where it goes", () => {
 		it("is on the panel's screen", () => {
 			const { app, host, popup } = setup();
@@ -434,5 +901,13 @@ describe("PopupModel", () => {
 		assert.equal(popup.place, null);
 		assert.equal(popup.notice, null);
 		assert.equal(popup.frame("", 0), "");
+		assert.equal(popup.still(""), "");
+		assert.equal(popup.page, null);
+		popup.takeColour();
+		popup.pickFur("black");
+		popup.setCoat({});
+		popup.setAccessory("bow");
+		popup.setSize("custom");
+		assert.deepEqual(app.store.settings.cats, defaultSettings().cats);
 	});
 });

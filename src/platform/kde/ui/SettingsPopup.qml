@@ -23,14 +23,17 @@ QW.Window {
 	property int step: 0
 	property var sections: []
 	property var cats: []
-	readonly property var page: cats.find(cat => cat.id === model.openCat) ?? null
+	// The page that is open, instead of the list. While none is, that of the last.
+	property bool pageOpen: false
+	property var page: Kde.anyPage()
 
 	// What a click does.
 	function act(what, job) {
 		guard.once(what, job)
 	}
 
-	// How many parts of it are made: the list of cats, and then each section.
+	// How many parts of it are made: the list of cats, and then each section. Those
+	// of a cat's page come after that, and it counts them itself.
 	property int made: 0
 
 	// The model has changed.
@@ -43,17 +46,55 @@ QW.Window {
 	// frame. @returns whether there is more.
 	function prepare() {
 		if (made === 0) read()
-		made = Math.min(made + 1, sections.length + 1)
-		return made <= sections.length
+		if (made <= sections.length) made++
+		else if (catPage.made < catPage.parts) catPage.made++
+		return made <= sections.length || catPage.made < catPage.parts
 	}
 
 	function read() {
+		const keys = byKeys()
+		const left = focusedEntry()
 		cats = model.cats
 		Kde.updateKeys(catIds, cats.map(cat => cat.id))
 		// Only when they are others, as this goes through all of the rows.
 		const now = model.sections
 		if (now !== sections) sections = now
+		const open = model.page
+		const last = pageOpen ? page.cat.id : null
+		if (open) page = open
+		pageOpen = open !== null
 		revision = model.revision
+		if (open && open.cat.id !== last) {
+			catPage.turn()
+			focusOn(back, keys)
+		} else if (last && !open) {
+			focusOn(entries.itemAt(cats.findIndex(cat => cat.id === last)), keys)
+		} else if (left && !cats.some(cat => cat.id === left.id)) {
+			// That cat is gone, and the next one has its place.
+			focusOn(entries.itemAt(Math.min(left.at, entries.count - 1)), keys)
+		}
+	}
+
+	// Where the keyboard goes on from. Shown only to those who use it.
+	function focusOn(item, keys) {
+		item?.forceActiveFocus(keys ? Qt.TabFocusReason : Qt.MouseFocusReason)
+	}
+
+	function byKeys() {
+		return activeFocusItem?.visualFocus === true
+	}
+
+	// The cat in the list whose row, or a button in it, has the focus.
+	function focusedEntry() {
+		for (let item = activeFocusItem; item; item = item.parent)
+			for (let at = 0; at < entries.count; at++)
+				if (entries.itemAt(at) === item) return { at, id: item.key }
+		return null
+	}
+
+	// Scroll to something on the page that is open.
+	function scrollTo(item) {
+		for (const wheel of [homeWheel, pageWheel]) wheel.scrollTo(item)
 	}
 
 	// A Rect. @see PopupModel.place
@@ -68,6 +109,23 @@ QW.Window {
 	title: "Taskbar Cats"
 	color: "transparent"
 	onVisibleChanged: if (!visible) act("closing the settings", () => model.closed())
+
+	// A click beside everything does so, as everywhere.
+	function leaveField() {
+		act("leaving a field", () => sheet.forceActiveFocus(Qt.MouseFocusReason))
+	}
+
+	onActiveFocusItemChanged: act("scrolling to what has the focus", () => {
+		for (const wheel of [homeWheel, pageWheel]) wheel.reveal(activeFocusItem)
+	})
+
+	// Opened before all of its page was made. The rest follows a part per frame.
+	Timer {
+		interval: 16
+		repeat: true
+		running: window.visible && window.pageOpen && catPage.made < catPage.parts
+		onTriggered: window.act("making a cat's page", () => catPage.made++)
+	}
 
 	Shortcut {
 		sequence: "Escape"
@@ -84,15 +142,27 @@ QW.Window {
 	ListModel { id: catIds }
 
 	PageWheel {
+		id: homeWheel
+
 		popup: window
 		view: home
 	}
+	PageWheel {
+		id: pageWheel
+
+		popup: window
+		view: catPage
+	}
 
 	Rectangle {
+		id: sheet
+
 		anchors.fill: parent
 		radius: Kirigami.Units.cornerRadius
 		color: Kirigami.Theme.backgroundColor
 		border.color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+
+		TapHandler { onTapped: window.leaveField() }
 
 		ColumnLayout {
 			anchors.fill: parent
@@ -102,16 +172,18 @@ QW.Window {
 			RowLayout {
 				spacing: Kirigami.Units.smallSpacing
 				Layout.margins: Kirigami.Units.largeSpacing
-				Layout.leftMargin: window.page ? Kirigami.Units.largeSpacing : Kirigami.Units.gridUnit
+				Layout.leftMargin: window.pageOpen ? Kirigami.Units.largeSpacing : Kirigami.Units.gridUnit
 
 				QQC.ToolButton {
-					visible: window.page !== null
+					id: back
+
+					visible: window.pageOpen
 					icon.name: "go-previous-symbolic"
-					Accessible.name: "Back"
+					Accessible.name: "Back to your cats"
 					onClicked: window.act("leaving a cat's page", () => window.model.back())
 				}
 				Kirigami.Heading {
-					text: window.page?.name ?? "Taskbar Cats"
+					text: window.pageOpen ? window.page.cat.name : "Taskbar Cats"
 					textFormat: Text.PlainText
 					elide: Text.ElideRight
 					level: 2
@@ -129,7 +201,7 @@ QW.Window {
 			QQC.ScrollView {
 				id: home
 
-				visible: window.page === null
+				visible: !window.pageOpen
 				contentWidth: availableWidth
 				Layout.fillWidth: true
 				Layout.fillHeight: true
@@ -173,6 +245,8 @@ QW.Window {
 						}
 
 						Repeater {
+							id: entries
+
 							model: catIds
 
 							CatEntry {
@@ -206,9 +280,13 @@ QW.Window {
 				}
 			}
 
-			// A cat's own page.
-			Item {
-				visible: window.page !== null
+			CatPage {
+				id: catPage
+
+				visible: window.pageOpen
+				popup: window
+				values: window.page
+				Layout.fillWidth: true
 				Layout.fillHeight: true
 			}
 
