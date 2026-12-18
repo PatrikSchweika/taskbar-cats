@@ -10,7 +10,7 @@ import "kde.mjs" as Kde
 QW.Window {
 	id: toolbar
 
-	// main.qml's root.
+	// Cats.qml's root.
 	required property var cats
 	// An Arranging, and the Rect the strip has. Those of the last time while there
 	// is nothing to arrange.

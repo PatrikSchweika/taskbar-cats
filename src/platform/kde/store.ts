@@ -1,7 +1,7 @@
 /**
  * What outlives a session: the settings, and where the panel's buttons were.
  *
- * Each is one JSON text. main.qml keeps the two in a file through Qt, so here
+ * Each is one JSON text. Cats.qml keeps the two in a file through Qt, so here
  * they come in as text and go out through a function. The settings have the same
  * keys and checks as the Windows file; all of those are core/config.ts's.
  */
@@ -215,7 +215,7 @@ function isNumber(value: unknown): value is number {
 /**
  * The object in a text, or null when there is none. Nor is it always a text: Qt
  * hands over a list when somebody edited the file and left out the quotes, and
- * main.qml null when the file does not even have the key.
+ * Cats.qml null when the file does not even have the key.
  */
 function parseObject(text: unknown): Record<string, unknown> | null {
 	if (typeof text !== "string") return null;

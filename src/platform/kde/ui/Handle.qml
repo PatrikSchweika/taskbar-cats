@@ -9,7 +9,7 @@ import QtQuick.Window as QW
 QW.Window {
 	id: handle
 
-	// main.qml's root.
+	// Cats.qml's root.
 	required property var cats
 	// The button went down here and has not been seen to come up, also when the
 	// press was cancelled since.

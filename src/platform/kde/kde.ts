@@ -24,7 +24,8 @@ export { TickGuard } from "./guard.js";
 export { Meter } from "./meter.js";
 export { anyPage, CHOICES, SIZE_ROW } from "./page.js";
 export { keyOf, updateKeys } from "./rows.js";
-export { PageScroll } from "./scroll.js";
+export { notchDelta, PageScroll } from "./scroll.js";
+export { ShortcutKey } from "./shortcutKey.js";
 export { drawnSize } from "./sprites.js";
 
 /** Starts the cats. @param host what only QML can do. */

@@ -1,6 +1,6 @@
 // The icon in the system tray, and its menu.
 //
-// By itself, because Qt calls this module experimental: main.qml loads it with a
+// By itself, because Qt calls this module experimental: Cats.qml loads it with a
 // Loader, so that without it only the icon is missing.
 import QtQuick
 import Qt.labs.platform as Platform
@@ -9,7 +9,7 @@ import "kde.mjs" as Kde
 Platform.SystemTrayIcon {
 	id: tray
 
-	// main.qml's root.
+	// Cats.qml's root.
 	required property var cats
 
 	visible: true

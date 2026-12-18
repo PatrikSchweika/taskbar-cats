@@ -1,7 +1,7 @@
 /**
  * Runs the colony on a Plasma desktop: facts in, scene out.
  *
- * main.qml asks KWin what is on the desktop, calls {@link App.tick} with it and
+ * Cats.qml asks KWin what is on the desktop, calls {@link App.tick} with it and
  * puts the strip where the answer says. The cats themselves are items QML makes
  * on request and the views move. Nothing here knows Qt, so all of it is tested
  * on plain Node.
@@ -62,7 +62,7 @@ export interface Host {
 	flags: { crowd: boolean; fault: "throw" | "slow" | null };
 }
 
-/** What main.qml has to do after a tick. */
+/** What Cats.qml has to do after a tick. */
 export interface Scene {
 	visible: boolean;
 	/** Milliseconds until the next tick. */
@@ -255,9 +255,12 @@ export class App {
 	private _move(
 		now: number,
 		dt: number,
-		{ panel, bar, icons }: Choice,
-		{ pointer, popups }: DesktopFacts,
+		choice: Choice,
+		facts: DesktopFacts,
 	): Arranging | null {
+		// Not in the parameters: see brokenParameters() in tools/kde.ts.
+		const { panel, bar, icons } = choice;
+		const { pointer, popups } = facts;
 		const { x, y, w } = this._strip;
 		const inStrip = <T extends { x: number; y: number }>(at: T): T => ({
 			...at,

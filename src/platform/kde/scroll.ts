@@ -9,6 +9,17 @@
 /** Qt's numbers may come back a little different. */
 const SAME = 0.001;
 
+/**
+ * What one notch of the wheel adds to a wheel event's angleDelta. Qt says 120,
+ * but before Plasma 6.7 KWin gave its own windows an eighth of that.
+ *
+ * @param version KWin's, as in "6.6.7".
+ */
+export function notchDelta(version: string): number {
+	const [major = NaN, minor = NaN] = version.split(".").map(parseFloat);
+	return major < 6 || (major === 6 && minor < 7) ? 15 : 120;
+}
+
 export class PageScroll {
 	/** What was asked for, and where that sent the page. */
 	private _asked = 0;

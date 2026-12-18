@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import {
 	assetsModule,
+	brokenParameters,
 	buildModule,
 	firstImport,
 	kdeMetadata,
@@ -23,6 +24,7 @@ import {
 	parseFlags,
 	placeModule,
 	rewriteImports,
+	usesGenerators,
 } from "../../tools/kde.ts";
 import { zipArchive } from "../../tools/zip.ts";
 
@@ -190,6 +192,80 @@ describe("missingBuiltins", () => {
 	});
 });
 
+describe("brokenParameters", () => {
+	it("names every function that takes two parameters apart", () => {
+		for (const [js, found] of [
+			["move({ a }, { b }) { return a + b; }", "({ a }, { b })"],
+			["function f(x, [a], y, { b }) {}", "(x, [a], y, { b })"],
+			["const f = ({ a }, { b } = {}) => a;", "({ a }, { b } = {})"],
+			["f(({ a, b }, { c }) =>\n\ta);", "({ a, b }, { c })"],
+			["const f = (\n\t{ a },\n\t[b],\n) => a;", "( { a }, [b], )"],
+			["const f = ({ a = ({ b }, { c }) => 1 }) => a;", "({ b }, { c })"],
+			["const f = ({ a }, ...[b]) => a;", "({ a }, ...[b])"],
+			["const x = `($" + "{f(({ a }, { b }) => a)}`;", "({ a }, { b })"],
+			[
+				"const x = `$" + "{`)$" + "{(({ a }, [b]) => a)(c)}`}`;",
+				"({ a }, [b])",
+			],
+		])
+			assert.deepEqual(brokenParameters(js), [found], js);
+	});
+
+	it("accepts one, and calls that are given several objects", () => {
+		for (const js of [
+			"move(x, { a, b: [c, d] }, y) { return a; }",
+			"const f = ({ p: { a }, q: [b] }) => a;",
+			"f({ a }, { b }); { const c = 1; }",
+			"if (f({ a }, { b })) { g([a], [b]); }",
+			"for (const [a, { b }] of c) {}",
+			"const f = (x, y) => { const { a } = x; const { b } = y; };",
+		])
+			assert.deepEqual(brokenParameters(js), [], js);
+	});
+
+	it("takes no notice of comments, strings and regular expressions", () => {
+		for (const js of [
+			"// ({ a }, { b }) => a\nconst x = 1;",
+			'const x = "({ a }, { b }) => a";',
+			"const x = `({ a }, { b }) => $" + "{a}`;",
+			"f({ a: `$" + "{b})` }, { c }); { const d = 1; }",
+			"f(/[(]/, { a }); g(')', { b }); if (a) {}",
+		])
+			assert.deepEqual(brokenParameters(js), [], js);
+		assert.deepEqual(brokenParameters('f(")"); g(({ a }, { b }) => a)'), [
+			"({ a }, { b })",
+		]);
+	});
+});
+
+describe("usesGenerators", () => {
+	it("finds one in every form it can have", () => {
+		for (const js of [
+			"function* f() { yield 1; }",
+			"export function *f() {}",
+			"const o = { *f() { yield 1; } };",
+			"class A { *f() { const x = yield; } }",
+			"const x = `a $" + "{[...(function* () { yield 1; })()]} b`;",
+			"const x = `$" + "{`$" + "{function* () {}}`}`;",
+			// What is left of an async function.
+			"return __awaiter(this, void 0, void 0, function* () { return 1; });",
+		])
+			assert.equal(usesGenerators(js), true, js);
+	});
+
+	it("takes no notice of the word elsewhere", () => {
+		for (const js of [
+			"// cats yield to the one that sleeps\nconst a = 1;",
+			'const a = "yield"; const b = `function* f`;',
+			"field.yield(1); const yields = 2; const b = yields * 3;",
+			"const a = `$" + "{b} yield $" + "{c}`;",
+			"const a = { yield: 1 };",
+			"function f() { return 1 * 2; }",
+		])
+			assert.equal(usesGenerators(js), false, js);
+	});
+});
+
 describe("assetsModule", () => {
 	it("holds the manifest and every picture of the cats", async () => {
 		const { manifest, svgs } = await load(assetsModule(CATS));
@@ -254,6 +330,8 @@ describe("kdeMetadata", () => {
 			KPlugin: {
 				Id: "taskbar-cats",
 				Name: "Taskbar Cats",
+				Description: "Pixel-art cats that live on your panel",
+				Icon: "preferences-system-windows-script",
 				License: "MIT",
 				Version: "2.3.4",
 			},
@@ -278,7 +356,8 @@ describe("packageName", () => {
 function wholePackage(): Map<string, string> {
 	return new Map([
 		["metadata.json", metadataText("taskbar-cats", "2.3.4")],
-		["contents/ui/main.qml", "Item {}"],
+		["contents/ui/main.qml", "Loader {}"],
+		["contents/ui/Cats.qml", "Item {}"],
 		["contents/ui/kde.mjs", "export {};"],
 		["contents/ui/tray.png", "a picture"],
 	]);
@@ -304,13 +383,15 @@ describe("packageProblems", () => {
 	});
 
 	it("does not take a file in the wrong folder for the right one", () => {
+		// All but metadata.json, which lies beside contents/.
+		const files = wholePackage().size;
 		const moved = new Map(
 			[...wholePackage()].map(([file, text]) => [
 				file.replace("contents/ui/", "ui/"),
 				text,
 			]),
 		);
-		assert.equal(packageProblems(moved, "2.3.4").length, 3);
+		assert.equal(packageProblems(moved, "2.3.4").length, files - 1);
 	});
 
 	it("says which id or version is wrong", () => {

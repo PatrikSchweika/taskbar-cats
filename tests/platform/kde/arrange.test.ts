@@ -624,7 +624,7 @@ describe("arranging", () => {
 		const bench = new Bench();
 		const { app, host } = bench;
 		const { x } = bench.prop();
-		// As main.qml's leave() does. The rest of it only concerns windows.
+		// As Cats.qml's leave() does. The rest of it only concerns windows.
 		const guard = new TickGuard(host.log, host.now, () => app.popup.closed());
 		bench.drag(0, 200);
 		for (let i = 0; i < 3; i++)

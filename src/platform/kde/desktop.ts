@@ -38,7 +38,10 @@ export interface DesktopFacts {
 	screens: ScreenFacts[];
 	windows: WindowFacts[];
 	pointer: { x: number; y: number };
-	/** Whatever is open for a moment: menus, tooltips, our own settings. */
+	/**
+	 * Whatever is open for a moment: menus, the launcher, messages, our own
+	 * settings.
+	 */
 	popups: Rect[];
 	/** A right-to-left desktop. */
 	mirrored: boolean;

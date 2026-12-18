@@ -121,6 +121,18 @@ describe("Wardrobe", () => {
 		assert.equal(errors.length, 1);
 	});
 
+	it("does the same when reading fails before there is a promise", async () => {
+		const { wardrobe, errors } = harness({
+			read: () => {
+				throw new Error("gone");
+			},
+		});
+		wardrobe.wear([RED]);
+		await settle();
+		assert.deepEqual(wardrobe.frames(RED.key, "walk"), ["fur/walk_0.svg"]);
+		assert.equal(errors.length, 1);
+	});
+
 	it("keeps quiet and holds nothing once destroyed", async () => {
 		let fail = (_e: Error): void => {};
 		const { wardrobe, errors } = harness({

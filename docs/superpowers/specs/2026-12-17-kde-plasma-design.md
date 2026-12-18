@@ -1,7 +1,7 @@
 # Taskbar Cats on KDE Plasma
 
 Date: 2026-12-17
-Status: approved design
+Status: built. Tried on Plasma 6.8.4 and 6.6.7, in test desktops only
 
 ## Why
 
@@ -69,6 +69,55 @@ Wayland, in a container.
 
 Not tested: other Plasma versions, the lock screen, an auto-hidden panel sliding
 back in, panels on other edges, several panels, and installing from System Settings.
+
+### Tried since, with the finished script
+
+On Fedora 45 (Plasma and KWin 6.8.4, Qt 6.12.1) and Ubuntu 26.04, as in the current
+Kubuntu LTS (Plasma and KWin 6.6.7, Qt 6.10.2), in containers without a screen:
+
+| Case | Result |
+|---|---|
+| Plasma 6.6 | Works, after the fixes below |
+| Installing from System Settings | Works on both. The cats are back after a new session. A new version installs over the old one, but the old one runs until the next login |
+| Lock screen | No cats, on both. They are back after unlocking |
+| Auto-hidden panel | The cats slide away and back with it, on both. Arranging from the tray menu ends before it starts, as the panel hides when the pointer goes to the menu |
+| Panel on the left, the right and the top | The cats roam the bottom of the screen and claw nothing. Only the left was tried on 6.6 |
+| Two bottom panels on two screens | One has the cats, and they stay when an app moves to the other screen. 6.8 only |
+| Floating panel, panel with titles, virtual desktops | Work. The last two on 6.8 only |
+| A script that hangs KWin | The desktop freezes and ignores a polite end. Turning the script off and killing KWin brings it back, with KDE's programs still open. The panel and the wallpaper are gone until `plasmashell` is started again. The keys to reach a text console could not be tried |
+
+Plasma 6.6 needed these:
+
+- Its Qt crashes KWin soon after a generator or an async function has run, and
+  mixes up the parameters of a function that takes two of them apart. The code
+  has none of these any more, and the build fails on them.
+- KWin before 6.7 does not heed the flag that lets clicks through a window. The
+  strip also sets `outputOnly`, which it does heed.
+- KWin before 6.7 gives its own windows an eighth of each turn of the wheel.
+
+What holds KWin up, asked from outside with `tools/test-plasma.sh held`. The
+containers draw with the graphics card of the computer they run on:
+
+| When | Plasma 6.8 | Plasma 6.6 |
+|---|---|---|
+| Loading after an install, once | 26 ms | 11 ms |
+| A later login, once | 18 to 25 ms | 15 ms at most |
+| Opening the settings for the first time | 17 to 20 ms | 23 to 25 ms |
+| Opening them again | 3 ms | 3 ms |
+| Opening a cat's page, scrolling, picking a colour, "Surprise me" | 13 ms at most | 12 ms at most |
+| Adopting a cat | 14 ms | 17 ms |
+
+- So the limit of about one frame holds for adopting a cat and for its page. It does not
+  for three things that happen once in a session. 12 to 14 ms of the first opening
+  is Qt drawing a window for the first time. A plain window with none of our code
+  takes 8 to 12 ms to open.
+- The login row is from timers in KWin, as nothing can ask it that early.
+- The debug build said 25 to 34 ms while the settings were in use. That was the
+  measuring: while QML animates something, Qt runs timers once a frame. A plain
+  window that scrolls gives the same readings while KWin answers within 1 ms.
+
+Not tried: a real computer, Plasma 6.7, touchscreens, touchpads, screen readers,
+and right-to-left desktops.
 
 ## What the user sees
 
@@ -180,7 +229,9 @@ or a fullscreen window ends it.
 - **A risk that stays:** nothing can interrupt a tick that never ends, and it would
   freeze the desktop. The loops in `src/core/` are checked for this, and tests run
   the colony with broken settings and with tiny, huge and missing panels.
-  `docs/kde.md` says how to turn the script off from a text console.
+  `docs/kde.md` says how to turn the script off from a text console. KWin itself
+  handles Ctrl+Alt+F3, so the keys most likely do nothing while it hangs. Then the
+  way there is to restart the computer and press them before logging in.
 - A tick averages under 2 ms with eight cats on an ordinary laptop. When every cat
   is asleep the rate drops to 4 a second, as elsewhere.
 - Dressing a cat makes dozens of pictures. That work is spread out, so that
@@ -235,7 +286,8 @@ The technical calls here are mine, based on the test.
   the other platforms' files. `tools/zip.ts` writes the package.
 - `tools/test-plasma.sh` starts, stops, points, clicks and takes screenshots in a
   Plasma container, like `tools/test-shell.sh` does for GNOME. It has no network
-  and a 4 GB memory limit, and needs Docker and a graphics device. `CLAUDE.md`
+  and a 4 GB memory limit, and needs Docker and a graphics device. `PLASMA_IMAGE`
+  picks between the newest Plasma and the one in the Kubuntu LTS. `CLAUDE.md`
   gets the matching rule: start headless Plasma only this way, and stop it after.
 - CI type-checks, tests, builds and packs the script on every pull request, and
   checks the package's shape. It does not run Plasma, because the CI machines have
@@ -244,9 +296,8 @@ The technical calls here are mine, based on the test.
 - New `docs/kde.md`. The README, `docs/settings.md` and `docs/development.md`
   mention KDE wherever they name the platforms.
 
-**Supported versions** are only those it has been run on. The first release needs
-Plasma 6.8 and the version in the current Kubuntu LTS. If the LTS cannot work, the
-docs name 6.8 as the minimum.
+**Supported versions** are only those it has been run on: Plasma 6.8, and 6.6 from
+the current Kubuntu LTS.
 
 This work does not change the version number, because merging a new one publishes a
 release.

@@ -3,12 +3,12 @@
  *
  *     point <x,y,seconds | down | up | click | right | wheel,notches[,events] |
  *            swipe,x,y,seconds>...
- *     point key <code[,code...]>...
+ *     point key <code[,code...][:seconds]>...
  *     point type <text>
  *
  * Positions are logical pixels across all screens. To drag, give the down, the
  * way and the up in one run. Key codes are those of linux/input-event-codes.h;
- * codes joined by commas are held together. A wheel turns towards the user, or
+ * codes joined by commas are held together, for as long as it says. A wheel turns towards the user, or
  * away with fewer than 0 notches. It sends an event a notch, or as many as it is
  * told, as a touchpad does with less than a notch in each. For its own windows
  * KWin rounds each down to a 15th of a notch, and so drops smaller ones. A swipe
@@ -152,12 +152,15 @@ static int write_text(const char *text)
 static void type(char *chord)
 {
     int keys[MAX_KEYS], count = 0;
+    char *held = strchr(chord, ':');
 
+    if (held)
+        *held++ = 0;
     for (char *key = strtok(chord, ","); key && count < MAX_KEYS; key = strtok(NULL, ","))
         keys[count++] = atoi(key);
     for (int i = 0; i < count; i++)
         org_kde_kwin_fake_input_keyboard_key(input, keys[i], 1);
-    wait_us(PRESS_US);
+    wait_us(held ? atof(held) * 1000000 : PRESS_US);
     while (count--)
         org_kde_kwin_fake_input_keyboard_key(input, keys[count], 0);
 }

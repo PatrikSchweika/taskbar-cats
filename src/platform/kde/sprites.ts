@@ -78,7 +78,7 @@ export class Sprites implements SpriteSource {
 		this._wardrobe = new Wardrobe(
 			this._table,
 			{
-				read: async (path) => read(path),
+				read: (path) => new Promise((resolve) => resolve(read(path))),
 				// Encoding a picture takes as long as composing it.
 				make: (_key, _file, svg) => later(() => dataUrl(svg)),
 				run: later,

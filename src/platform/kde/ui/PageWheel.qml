@@ -20,6 +20,9 @@ MouseArea {
 	// As far as KDE's own pages go with one notch.
 	readonly property real notch: 20 * Qt.styleHints.wheelScrollLines
 
+	// Inside KWin, this is KWin's version.
+	readonly property real notchDelta: Kde.notchDelta(Application.version)
+
 	// Adds up where to go.
 	readonly property var sums: new Kde.PageScroll()
 	readonly property real end: page.contentHeight - page.height
@@ -27,7 +30,7 @@ MouseArea {
 	function scroll(wheel) {
 		// Nothing but angleDelta, also for a touchpad: KWin never fills pixelDelta
 		// for its own windows.
-		const by = -wheel.angleDelta.y / 120 * notch
+		const by = -wheel.angleDelta.y / notchDelta * notch
 		glideTo(sums.by(by, page.contentY, glide.running, end, Screen.devicePixelRatio))
 	}
 

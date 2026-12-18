@@ -5,7 +5,7 @@
  * Extracted so the GNOME extension and the Windows overlay share cat count,
  * what each wears, auto-sizing against the dock, sleep detection and pointer
  * idle tracking — and now the furniture and the mouse, which are the colony's
- * too. Both platforms then reduce to "find the dock, build a World, call
+ * too. Each platform then reduces to "find the dock, build a World, call
  * update()".
  */
 
@@ -70,7 +70,7 @@ export interface LastButtons {
 	span: Span | null;
 }
 
-/** The bounds of a monitor: what both platforms derive them from. */
+/** The bounds of a monitor: what every platform derives them from. */
 export function boundsOfMonitor(monitor: Rect): Bounds {
 	return {
 		roam: { min: monitor.x, max: monitor.x + monitor.w },

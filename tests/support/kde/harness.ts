@@ -1,5 +1,5 @@
 /**
- * What main.qml gives the App, without Qt: items that remember what was done
+ * What Cats.qml gives the App, without Qt: items that remember what was done
  * to them, a clock that only moves when told, and the desktop as plain data.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -161,7 +161,7 @@ export function makeApp(
 	return new App(host, { settings: text, buttons });
 }
 
-/** Tick as often as main.qml's timer would, the clock going along. */
+/** Tick as often as Cats.qml's timer would, the clock going along. */
 export function run(
 	app: App,
 	host: FakeHost,
@@ -182,7 +182,7 @@ export function turn(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }
 
-/** Compose as main.qml's other timer would, until there is nothing left. */
+/** Compose as Cats.qml's other timer would, until there is nothing left. */
 export async function dress(app: App): Promise<void> {
 	for (let frame = 0; app.compose(); frame++) {
 		if (frame > 10_000) throw new Error("dressing never ends");

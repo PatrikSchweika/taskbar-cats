@@ -8,7 +8,7 @@
  * runtime of our own is involved.
  *
  *     build-kde/metadata.json
- *     build-kde/contents/ui/main.qml      what KWin loads
+ *     build-kde/contents/ui/main.qml      what KWin loads, which loads Cats.qml
  *     build-kde/contents/ui/kde.mjs       what the QML imports, from kde.ts
  *     build-kde/contents/ui/core/*.mjs    the shared core
  *     build-kde/contents/ui/assets.mjs    the art, written here
@@ -236,6 +236,72 @@ export function missingBuiltins(js: string): string[] {
 	return USAGES.filter(({ usage }) => usage.test(code)).map(({ name }) => name);
 }
 
+// -- what Qt gets wrong -----------------------------------------------------
+
+/** What a template has in a `${}`, as COMMENT_OR_TEXT reads one. */
+const HOLE = /\\[\s\S]|\$\{((?:[^{}`]|`(?:\\[\s\S]|[^`\\])*`|\{[^{}]*\})*)\}/g;
+
+/** Only the code, which includes what templates have in their `${}`. */
+function withoutText(js: string): string {
+	return js.replace(COMMENT_OR_TEXT, (text, comment?: string) => {
+		if (comment !== undefined) return " ";
+		if (!text.startsWith("`")) return '""';
+		const code = [...text.matchAll(HOLE)].flatMap(([, hole]) =>
+			hole === undefined ? [] : [`(${withoutText(hole)})`],
+		);
+		return `(${['""', ...code].join(", ")})`;
+	});
+}
+
+/**
+ * Whether there is a generator in it. An async function is one too, as tsc makes
+ * a generator of it for Qt.
+ *
+ * In Qt 6.10 that takes KWin down. What a generator holds while it waits is not
+ * marked as used when Qt clears up its memory, so Qt frees it and then follows
+ * a pointer to nothing. Fixed in Qt 6.11. Use promises and `then`, and arrays.
+ */
+export function usesGenerators(js: string): boolean {
+	return /\bfunction\s*\*|(?<![\w$.])yield\b(?!\s*:)/.test(withoutText(js));
+}
+
+/**
+ * The parameters of every function that takes more than one of them apart, as
+ * in `({ a }, { b }) => a`.
+ *
+ * Qt 6.10, which the current Kubuntu LTS has, then reads all of them from the
+ * last one: `a` is undefined, or worse, another object's. Nothing fails before
+ * the function is called. Qt 6.12 gets it right. Take them apart in the body.
+ */
+export function brokenParameters(js: string): string[] {
+	// Brackets in a text open and close nothing.
+	const code = withoutText(js);
+	const found: string[] = [];
+	/** The brackets that are open, and how many things in each start with one. */
+	const open: { at: number; patterns: number; fresh: boolean }[] = [];
+	for (let i = 0; i < code.length; i++) {
+		const char = code[i];
+		const around = open.at(-1);
+		// The dots are those of a `...[a]`.
+		if (around?.fresh && /[^\s.]/.test(char)) {
+			if (char === "{" || char === "[") around.patterns++;
+			around.fresh = false;
+		}
+		if ("([{".includes(char)) {
+			open.push({ at: i, patterns: 0, fresh: true });
+		} else if (")]}".includes(char)) {
+			open.pop();
+			// A call's arguments look the same, but no body follows them.
+			if (char === ")" && around && around.patterns > 1)
+				if (/^\s*(?:=>|\{)/.test(code.slice(i + 1)))
+					found.push(code.slice(around.at, i + 1).replace(/\s+/g, " "));
+		} else if (char === "," && around) {
+			around.fresh = true;
+		}
+	}
+	return found;
+}
+
 // -- generated files --------------------------------------------------------
 
 /**
@@ -319,9 +385,19 @@ function packageVersion(): string {
 function problems(): string[] {
 	const found: string[] = [];
 	const modules = filesUnder(UI, ".mjs");
-	for (const file of [...modules, ...filesUnder(UI, ".qml")])
-		for (const name of missingBuiltins(readFileSync(join(UI, file), "utf8")))
+	for (const file of [...modules, ...filesUnder(UI, ".qml")]) {
+		const js = readFileSync(join(UI, file), "utf8");
+		for (const name of missingBuiltins(js))
 			found.push(`${file} uses ${name}, which Qt does not have`);
+		if (usesGenerators(js))
+			found.push(
+				`${file} has a generator or an async function, with which Qt 6.10 crashes`,
+			);
+		for (const parameters of brokenParameters(js))
+			found.push(
+				`${file} takes two parameters apart in ${parameters}, which Qt 6.10 gets wrong`,
+			);
+	}
 
 	for (const file of modules)
 		for (const target of importsOf(readFileSync(join(UI, file), "utf8")))
@@ -388,6 +464,7 @@ function pack(): void {
 const REQUIRED = [
 	"metadata.json",
 	"contents/ui/main.qml",
+	"contents/ui/Cats.qml",
 	`contents/ui/${ENTRY}`,
 	"contents/ui/tray.png",
 ];

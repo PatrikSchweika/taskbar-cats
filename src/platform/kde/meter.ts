@@ -7,7 +7,8 @@
  * ours. A timer that wants to run all the time notices whenever it could not.
  *
  * While something in QML is animated, as when the settings scroll, Qt lets such
- * timers run once a frame. It then says 16 ms and more though nothing was held.
+ * timers run once a frame. It then says 17 to 36 ms, over and over, though
+ * nothing was held. `tools/test-plasma.sh held` asks KWin from outside instead.
  */
 
 const REPORT_MS = 5000;

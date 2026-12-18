@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { PageScroll } from "../../../src/platform/kde/scroll.ts";
+import { notchDelta, PageScroll } from "../../../src/platform/kde/scroll.ts";
 
 /** Half a pixel, which is what one step of a touchpad comes to. */
 const STEP = 0.5;
+
+describe("notchDelta", () => {
+	it("is an eighth of what Qt says before Plasma 6.7", () => {
+		assert.equal(notchDelta("6.6.7"), 15);
+		assert.equal(notchDelta("6.5.80"), 15);
+	});
+
+	it("is what Qt says from then on", () => {
+		for (const version of ["6.7.0", "6.8.4", "6.10.1", "7.0.0"])
+			assert.equal(notchDelta(version), 120, version);
+	});
+
+	it("is what Qt says when the version cannot be read", () => {
+		for (const version of ["", "six"])
+			assert.equal(notchDelta(version), 120, version);
+	});
+});
 
 describe("PageScroll", () => {
 	/** A page that gets to where it is sent before the next event, or does not. */

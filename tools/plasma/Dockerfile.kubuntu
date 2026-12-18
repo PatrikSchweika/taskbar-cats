@@ -1,0 +1,38 @@
+# Plasma as the current Kubuntu LTS has it, for PLASMA_IMAGE=kubuntu. Otherwise
+# the same as the Dockerfile beside this one.
+FROM ubuntu:26.04
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+        kwin-wayland plasma-workspace plasma-desktop kde-config-screenlocker \
+        systemsettings kpackagetool6 libkf6config-bin libkscreen-bin kwrite konsole \
+        qt6-svg-plugins qt6-wayland qt6-declarative-dev-tools qdbus-qt6 \
+        libgl1-mesa-dri libgbm1 libegl1 \
+        dbus-daemon dbus-x11 python3-dbus python3-pil \
+        plasma-wayland-protocols libwayland-dev libwayland-bin gcc libc6-dev \
+        procps libcap2-bin fonts-noto-core kf6-breeze-icon-theme \
+    && rm -rf /var/lib/apt/lists/*
+# A container may not raise its priority, and KWin does not start with a
+# capability it cannot have.
+RUN setcap -r /usr/bin/kwin_wayland || ! getcap /usr/bin/kwin_wayland | grep .
+# Under the names they have in the other image.
+RUN ln -s /usr/bin/qdbus6 /usr/local/bin/qdbus-qt6 \
+    && ln -s /usr/lib/*/libexec/kactivitymanagerd /usr/libexec/kactivitymanagerd
+RUN dpkg-query --show kwin-wayland plasma-desktop libqt6qml6
+
+# The image comes with a user of this number.
+RUN userdel --remove ubuntu; useradd --create-home --uid 1000 --shell /bin/bash cat \
+    && install -d -o cat -m 700 /run/user/1000
+ENV XDG_RUNTIME_DIR=/run/user/1000
+
+COPY start.sh shot.py point.c held.c /opt/plasma/
+RUN cd /opt/plasma \
+    && protocol=/usr/share/plasma-wayland-protocols/fake-input.xml \
+    && wayland-scanner client-header $protocol fake-input.h \
+    && wayland-scanner private-code $protocol fake-input.c \
+    && gcc -Wall -o point point.c fake-input.c -lwayland-client -lm \
+    && gcc -Wall -o held held.c -lwayland-client
+
+USER cat
+WORKDIR /home/cat
+CMD ["bash", "/opt/plasma/start.sh"]

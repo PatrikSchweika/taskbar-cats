@@ -1,9 +1,9 @@
 /**
  * Everything a settings window can do to the cats.
  *
- * Both windows draw what is in here and pass the user's clicks on, so the rules
- * are the same on both platforms and can be tested without a window: who may
- * move in or out, what a new cat looks like, what Undo brings back.
+ * The settings windows draw what is in here and pass the user's clicks on, so
+ * the rules are the same on every platform and can be tested without a window:
+ * who may move in or out, what a new cat looks like, what Undo brings back.
  */
 import {
 	CAT_NAMES,

@@ -66,7 +66,7 @@ describe("SettingsStore", () => {
 	});
 
 	// The last two are no texts: what Qt makes of one with a comma in it that has
-	// no quotes, and what main.qml passes when the file holds something else.
+	// no quotes, and what Cats.qml passes when the file holds something else.
 	for (const text of ["{oops", "[]", "5", "null", ["{oops", "a"], null])
 		it(`leaves ${JSON.stringify(text)} alone until something changes`, () => {
 			const { store, written, logged } = open(text as string);

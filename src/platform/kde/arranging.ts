@@ -222,9 +222,11 @@ function rectOf({ x, size }: Prop, floorY: number): Rect {
  */
 export function toolbarPlace(
 	{ centreX, bottom }: Arranging["toolbar"],
-	{ w, h }: { w: number; h: number },
+	size: { w: number; h: number },
 	strip: Rect,
 ): Point {
+	// Not in the parameters: see brokenParameters() in tools/kde.ts.
+	const { w, h } = size;
 	const left = Math.min(Math.round(centreX - w / 2), strip.x + strip.w - w);
 	return {
 		x: Math.max(strip.x, left),

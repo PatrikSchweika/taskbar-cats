@@ -1,9 +1,9 @@
-# A Plasma desktop without a screen, for tools/test-plasma.sh.
+# The newest Plasma, without a screen, for tools/test-plasma.sh.
 FROM fedora:45
 
 RUN dnf -y install --setopt=install_weak_deps=False \
         kwin kwin-wayland plasma-workspace plasma-desktop \
-        kf6-kpackage kf6-kconfig kwrite konsole \
+        systemsettings kf6-kpackage kf6-kconfig kwrite konsole \
         qt6-qtsvg qt6-qtwayland qt6-qtdeclarative-devel \
         mesa-dri-drivers mesa-libgbm mesa-libEGL \
         dbus-daemon dbus-tools python3-dbus python3-pillow \
@@ -19,12 +19,13 @@ RUN useradd --create-home --uid 1000 cat \
     && install -d -o cat -m 700 /run/user/1000
 ENV XDG_RUNTIME_DIR=/run/user/1000
 
-COPY start.sh shot.py point.c /opt/plasma/
+COPY start.sh shot.py point.c held.c /opt/plasma/
 RUN cd /opt/plasma \
     && protocol=/usr/share/plasma-wayland-protocols/fake-input.xml \
     && wayland-scanner client-header $protocol fake-input.h \
     && wayland-scanner private-code $protocol fake-input.c \
-    && gcc -Wall -o point point.c fake-input.c -lwayland-client -lm
+    && gcc -Wall -o point point.c fake-input.c -lwayland-client -lm \
+    && gcc -Wall -o held held.c -lwayland-client
 
 USER cat
 WORKDIR /home/cat

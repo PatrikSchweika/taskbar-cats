@@ -12,6 +12,10 @@ QW.Window {
 	property var outlines: []
 	readonly property int drawnSize: Kde.drawnSize(stage.Screen.devicePixelRatio)
 
+	// Read by KWin, by this name. Before Plasma 6.7 it is all that lets clicks
+	// through to the panel: the flag below for it is not looked at.
+	readonly property bool outputOnly: true
+
 	flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
 	color: "transparent"
 

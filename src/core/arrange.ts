@@ -4,7 +4,7 @@
  *
  * Nothing here knows about a pointer device or a window. The platforms feed
  * {@link Arranger} presses, moves and releases in the positioning space and
- * get back a settings patch to save, so GNOME and Windows drag furniture the
+ * get back a settings patch to save, so every platform drags furniture the
  * same way.
  */
 
@@ -20,7 +20,7 @@ export const DOUBLE_CLICK_SECONDS = 0.4;
 /** Arrange mode ends by itself after this long with no press. */
 export const ARRANGE_TIMEOUT = 120;
 
-/** The arrange toolbar's hint, on both platforms. */
+/** The arrange toolbar's hint, on every platform. */
 export const ARRANGE_HINT =
 	"Drag the furniture. Double-click one to place it automatically.";
 /** The toolbar's hint when there is no furniture to drag. */
