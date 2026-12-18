@@ -1,6 +1,6 @@
 name: Release
 
-# Packaging both backends, so an end user needs no toolchain.
+# Packaging all three backends, so an end user needs no toolchain.
 #
 # Windows: the native taskbar helper is compiled here, once per architecture,
 # and shipped prebuilt inside the installer. node-gyp, MSVC and Python are
@@ -10,6 +10,9 @@ name: Release
 #
 # GNOME: the extension is packed into the zip `gnome-extensions install` takes,
 # so it can be installed on a machine with no Node and no checkout.
+#
+# KDE Plasma: the KWin script is packed into the one file System Settings
+# installs, for the same reason.
 on:
   push:
     tags: ["v*"]
@@ -32,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Both packages take their version from package.json, not from the tag. A tag
+  # Every package takes its version from package.json, not from the tag. A tag
   # that disagreed would attach an installer named after the *previous* version
   # and update metadata announcing it, so an installed app would decide it was
   # already up to date and never take the release. Cheap to check, and
@@ -245,6 +248,49 @@ jobs:
           cp dist/*.shell-extension.zip "$asset"
           gh release upload "${GITHUB_REF_NAME}" "$asset" --clobber
 
+  kde:
+    name: KWin script
+    needs: preflight
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Pack
+        run: npm run kde:pack
+
+      # What the package lacks would otherwise only show on a user's desktop. The
+      # same check runs on every pull request.
+      - name: The package is shaped like a KWin script
+        run: npm run kde:check
+
+      - name: Upload the script as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kde-plasma-script
+          path: dist/*-kde-plasma.kwinscript
+          if-no-files-found: error
+
+      # Unlike the extension's zip, this one is already named after its
+      # platform, so it is attached as it is.
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag \
+            || echo "release already exists, uploading into it"
+          gh release upload "${GITHUB_REF_NAME}" dist/*-kde-plasma.kwinscript --clobber
+
   # A release page is a list of filenames, and filenames alone cannot say that
   # two of them are not downloads at all. This puts a table above the generated
   # notes, built from the files that actually got attached rather than from the
@@ -252,8 +298,12 @@ jobs:
   # then absent from both.
   notes:
     name: Say what each file is
-    needs: [windows, gnome]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, gnome, kde]
+    # It waits for the KWin script, to list it, but does not depend on it: were
+    # that job to fail, the files that did get attached still need the table.
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v')
+      && needs.windows.result == 'success' && needs.gnome.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       # No checkout, so gh has no git remote to read the repository from.
@@ -286,6 +336,7 @@ jobs:
             row 'windows-arm64-setup[.]exe$' 'Windows on ARM' 'The same installer built for ARM64. It does not update itself — the x64 one, which Windows runs under emulation, does.'
             row 'windows-arm64-portable[.]zip$' 'Windows on ARM' 'The portable build for ARM64. No updates either.'
             row 'gnome-shell-extension[.]zip$' 'Linux, GNOME Shell' 'The extension. `gnome-extensions install --force <file>`, then restart the shell.'
+            row 'kde-plasma[.]kwinscript$' 'Linux, KDE Plasma 6' 'The KWin script. In System Settings open Window Management > KWin Scripts, choose *Install from File*, then tick Taskbar Cats.'
             printf '| `latest.yml`, `*.blockmap` | Windows | **Not downloads.** An installed Windows app reads latest.yml to find the next release, and the blockmap beside an installer lets it fetch only the parts that changed. |\n'
             printf '\n%s\n' "$body"
           } > notes.md

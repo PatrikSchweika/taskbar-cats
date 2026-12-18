@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 
 import {
 	ACTIVE_INTERVAL_MS,
@@ -9,7 +9,7 @@ import type { App } from "../../../src/platform/kde/app.ts";
 import type { DesktopFacts } from "../../../src/platform/kde/desktop.ts";
 import { TickGuard } from "../../../src/platform/kde/guard.ts";
 import { JOBS_PER_FRAME } from "../../../src/platform/kde/sprites.ts";
-import { makeCats, makeSettings } from "../../support/core/harness.ts";
+import { makeCats, makeSettings, seeded } from "../../support/core/harness.ts";
 import {
 	A,
 	appWindow,
@@ -36,6 +36,11 @@ function withButtons(...at: number[]): DesktopFacts {
 	);
 	return desktop([A], [panel(A), ...apps]);
 }
+
+/** The same luck for every test, so that none fails by chance. */
+beforeEach(() => {
+	Math.random = seeded(1);
+});
 
 function places(host: FakeHost): number[] {
 	return host.cats().map((cat) => cat.x);

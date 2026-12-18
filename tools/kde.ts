@@ -42,6 +42,9 @@ const DIST = join(ROOT, "dist");
 const ENTRY = "kde.mjs";
 const POLYFILLS = "./polyfills.mjs";
 
+/** What KDE knows the script by. Another id would be another script. */
+const ID = "taskbar-cats";
+
 function die(msg: string): never {
 	console.error(`error: ${msg}`);
 	process.exit(1);
@@ -381,6 +384,88 @@ function pack(): void {
 	console.log(`packed ${files} files -> dist/${name}`);
 }
 
+/** Without one of these KWin loads nothing, or the tray has no icon. */
+const REQUIRED = [
+	"metadata.json",
+	"contents/ui/main.qml",
+	`contents/ui/${ENTRY}`,
+	"contents/ui/tray.png",
+];
+
+/** The object this text holds, or null when it holds anything else. */
+function jsonObject(text: string): object | null {
+	try {
+		const value: unknown = JSON.parse(text);
+		return typeof value === "object" ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+/** What is wrong with a package that has these files, by name, with this text. */
+export function packageProblems(
+	files: ReadonlyMap<string, string>,
+	version: string,
+): string[] {
+	const found: string[] = [];
+	for (const file of REQUIRED)
+		if (!files.get(file))
+			found.push(`${file} is ${files.has(file) ? "empty" : "missing"}`);
+
+	const text = files.get("metadata.json");
+	if (!text) return found;
+	const metadata = jsonObject(text) as {
+		KPlugin?: { Id?: unknown; Version?: unknown };
+	} | null;
+	if (!metadata) return [...found, "metadata.json does not hold a JSON object"];
+	const { KPlugin } = metadata;
+	if (KPlugin?.Id !== ID)
+		found.push(`metadata.json has the id ${KPlugin?.Id}, not ${ID}`);
+	if (KPlugin?.Version !== version)
+		found.push(
+			`metadata.json has the version ${KPlugin?.Version}, not ${version}`,
+		);
+	return found;
+}
+
+/** An error as GitHub shows it on the page of the run. */
+function fail(msg: string): never {
+	console.log(`::error::${msg}`);
+	process.exit(1);
+}
+
+/**
+ * Check a package, the one in dist/ unless told otherwise, for CI and releases.
+ * What it lacks would otherwise only show on a user's desktop.
+ *
+ * It is read with `unzip`, so that tools/zip.ts is not its own judge.
+ */
+function check(file?: string): void {
+	const version = packageVersion();
+	const name = file ?? `dist/${packageName(version)}`;
+	if (!existsSync(resolve(ROOT, name))) fail(`${name} is missing`);
+	const unzip = (...args: string[]): string => {
+		const r = spawnSync("unzip", args, { cwd: ROOT, encoding: "utf8" });
+		if (r.error) fail(`unzip: ${r.error.message}`);
+		if (r.status !== 0)
+			fail(`${name} cannot be read: ${(r.stderr || r.stdout).trim()}`);
+		return r.stdout;
+	};
+
+	unzip("-tqq", name);
+	const inside = unzip("-Z1", name).split("\n");
+	const files = new Map(
+		REQUIRED.filter((path) => inside.includes(path)).map((path) => [
+			path,
+			unzip("-p", name, path),
+		]),
+	);
+	const found = packageProblems(files, version);
+	for (const problem of found) console.log(`::error::${name}: ${problem}`);
+	if (found.length) process.exit(1);
+	console.log(`check: ok, ${name} is ${ID} ${version}`);
+}
+
 /** build-kde/ and the packages of every version. The rest of dist/ is others'. */
 function clean(): void {
 	rmSync(OUT, { recursive: true, force: true });
@@ -400,7 +485,7 @@ function install(): void {
 	const type = ["-t", "KWin/Script"];
 	// -u fails when the script is not there yet and -i when it is, so ask first:
 	// -s shows it, or fails.
-	const shown = spawnSync(tool, [...type, "-s", "taskbar-cats"]);
+	const shown = spawnSync(tool, [...type, "-s", ID]);
 	if (shown.error)
 		die(`${tool}: ${shown.error.message}\n       It comes with KDE Plasma 6.`);
 	const installed = shown.status === 0;
@@ -419,8 +504,9 @@ function install(): void {
 
 function usage(): never {
 	console.log(
-		"usage: node tools/kde.ts <build|pack|install|clean>\n" +
-			"       build takes [--debug] [--crowd] [--fault=throw|slow]",
+		"usage: node tools/kde.ts <build|pack|check|install|clean>\n" +
+			"       build takes [--debug] [--crowd] [--fault=throw|slow]\n" +
+			"       check takes the package to check, instead of the one in dist/",
 	);
 	process.exit(1);
 }
@@ -435,6 +521,10 @@ function main(argv: string[]): void {
 			die((e as Error).message);
 		}
 		build(flags);
+		return;
+	}
+	if (command === "check" && args.length <= 1) {
+		check(args[0]);
 		return;
 	}
 	// The others take no options. Ignoring one would hide that it did nothing.

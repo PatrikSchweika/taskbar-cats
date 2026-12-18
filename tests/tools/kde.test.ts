@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -11,10 +19,12 @@ import {
 	kdeMetadata,
 	missingBuiltins,
 	packageName,
+	packageProblems,
 	parseFlags,
 	placeModule,
 	rewriteImports,
 } from "../../tools/kde.ts";
+import { zipArchive } from "../../tools/zip.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CATS = join(ROOT, "src", "assets", "cats");
@@ -261,5 +271,153 @@ describe("packageName", () => {
 			packageName("2.3.4"),
 			"Taskbar-Cats-2.3.4-kde-plasma.kwinscript",
 		);
+	});
+});
+
+/** The files a package has to have, with something in each. */
+function wholePackage(): Map<string, string> {
+	return new Map([
+		["metadata.json", metadataText("taskbar-cats", "2.3.4")],
+		["contents/ui/main.qml", "Item {}"],
+		["contents/ui/kde.mjs", "export {};"],
+		["contents/ui/tray.png", "a picture"],
+	]);
+}
+
+function metadataText(Id: string, Version: string): string {
+	return JSON.stringify({ KPlugin: { Id, Version } });
+}
+
+describe("packageProblems", () => {
+	it("finds none in a whole package", () => {
+		assert.deepEqual(packageProblems(wholePackage(), "2.3.4"), []);
+	});
+
+	it("names each file that is missing or empty", () => {
+		for (const file of wholePackage().keys()) {
+			const files = wholePackage();
+			files.set(file, "");
+			assert.deepEqual(packageProblems(files, "2.3.4"), [`${file} is empty`]);
+			files.delete(file);
+			assert.deepEqual(packageProblems(files, "2.3.4"), [`${file} is missing`]);
+		}
+	});
+
+	it("does not take a file in the wrong folder for the right one", () => {
+		const moved = new Map(
+			[...wholePackage()].map(([file, text]) => [
+				file.replace("contents/ui/", "ui/"),
+				text,
+			]),
+		);
+		assert.equal(packageProblems(moved, "2.3.4").length, 3);
+	});
+
+	it("says which id or version is wrong", () => {
+		const files = wholePackage();
+		files.set("metadata.json", metadataText("cats", "2.3.3"));
+		assert.deepEqual(packageProblems(files, "2.3.4"), [
+			"metadata.json has the id cats, not taskbar-cats",
+			"metadata.json has the version 2.3.3, not 2.3.4",
+		]);
+		for (const text of ["{}", '{ "KPlugin": null }', "[]"]) {
+			files.set("metadata.json", text);
+			assert.equal(packageProblems(files, "2.3.4").length, 2, text);
+		}
+	});
+
+	it("says when metadata.json is no JSON, or no object", () => {
+		const files = wholePackage();
+		for (const text of ["{ not json", "null", "5", '"text"']) {
+			files.set("metadata.json", text);
+			assert.deepEqual(
+				packageProblems(files, "2.3.4"),
+				["metadata.json does not hold a JSON object"],
+				text,
+			);
+		}
+	});
+});
+
+describe("the check command", {
+	skip:
+		process.platform === "win32" &&
+		"it needs unzip, and only the Ubuntu jobs run it",
+}, () => {
+	const folder = mkdtempSync(join(tmpdir(), "taskbar-cats-kde-"));
+	const file = join(folder, "test.kwinscript");
+	after(() => rmSync(folder, { recursive: true, force: true }));
+
+	const { version } = JSON.parse(
+		readFileSync(join(ROOT, "package.json"), "utf8"),
+	) as { version: string };
+
+	/** A whole package of this version, with some of its files changed. */
+	function pack(changes: Record<string, string | null> = {}): void {
+		const files = wholePackage();
+		files.set("metadata.json", metadataText("taskbar-cats", version));
+		for (const [name, text] of Object.entries(changes))
+			if (text === null) files.delete(name);
+			else files.set(name, text);
+		const entries = [...files].map(([name, text]) => ({
+			name,
+			data: Buffer.from(text),
+			mtime: new Date(2026, 0, 1),
+		}));
+		writeFileSync(file, zipArchive(entries));
+	}
+
+	function check(): { status: number | null; lines: string[] } {
+		const tool = join(ROOT, "tools", "kde.ts");
+		const r = spawnSync(process.execPath, [tool, "check", file], {
+			encoding: "utf8",
+		});
+		assert.equal(r.stderr, "");
+		return { status: r.status, lines: r.stdout.trimEnd().split("\n") };
+	}
+
+	it("passes a whole package", () => {
+		pack();
+		assert.deepEqual(check(), {
+			status: 0,
+			lines: [`check: ok, ${file} is taskbar-cats ${version}`],
+		});
+	});
+
+	it("fails with a line for GitHub about everything that is wrong", () => {
+		pack({ "contents/ui/tray.png": null, "contents/ui/main.qml": "" });
+		assert.deepEqual(check(), {
+			status: 1,
+			lines: [
+				`::error::${file}: contents/ui/main.qml is empty`,
+				`::error::${file}: contents/ui/tray.png is missing`,
+			],
+		});
+	});
+
+	it("fails the same way when metadata.json cannot be used", () => {
+		for (const text of ["null", "{ not json"]) {
+			pack({ "metadata.json": text });
+			assert.deepEqual(check(), {
+				status: 1,
+				lines: [`::error::${file}: metadata.json does not hold a JSON object`],
+			});
+		}
+	});
+
+	it("fails when the archive is damaged", () => {
+		pack();
+		writeFileSync(file, readFileSync(file).subarray(0, 100));
+		const { status, lines } = check();
+		assert.equal(status, 1);
+		assert.ok(lines[0]?.startsWith(`::error::${file} cannot be read: `));
+	});
+
+	it("fails when there is no package", () => {
+		rmSync(file, { force: true });
+		assert.deepEqual(check(), {
+			status: 1,
+			lines: [`::error::${file} is missing`],
+		});
 	});
 });

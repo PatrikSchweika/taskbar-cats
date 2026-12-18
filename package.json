@@ -24,6 +24,7 @@
 		"format": "biome format --write .",
 		"format:check": "biome format .",
 		"kde:build": "node tools/kde.ts build",
+		"kde:check": "node tools/kde.ts check",
 		"kde:clean": "node tools/kde.ts clean",
 		"kde:install": "node tools/kde.ts install",
 		"kde:pack": "node tools/kde.ts pack",

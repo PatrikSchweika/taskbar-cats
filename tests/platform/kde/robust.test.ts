@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SUPPORT = join(dirname(fileURLToPath(import.meta.url)), "../../support");
 const LIMIT_MS = 30_000;
@@ -13,7 +13,9 @@ describe("the App on any settings and any desktop", () => {
 	it("neither fails nor hangs", async () => {
 		const args = [
 			"--import",
-			join(SUPPORT, "hooks.ts"),
+			// As a URL: a Windows path starts with a drive, which Node would take
+			// for the scheme of one.
+			pathToFileURL(join(SUPPORT, "hooks.ts")).href,
 			join(SUPPORT, "kde", "ordeal.ts"),
 		];
 		const problem = await new Promise<string | null>((resolve) => {

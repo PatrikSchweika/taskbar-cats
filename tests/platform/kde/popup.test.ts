@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 
 import {
 	CAT_SIZE_MAX,
@@ -23,7 +23,7 @@ import {
 import { UNDO_MS } from "../../../src/core/rehoming.ts";
 import type { App } from "../../../src/platform/kde/app.ts";
 import type { Row } from "../../../src/platform/kde/rows.ts";
-import { makeCats } from "../../support/core/harness.ts";
+import { makeCats, seeded } from "../../support/core/harness.ts";
 import {
 	A,
 	B,
@@ -39,6 +39,11 @@ import {
 } from "../../support/kde/harness.ts";
 
 const PLAIN = desktop([A], [panel(A)]);
+
+/** The same luck for every test, so that none fails by chance. */
+beforeEach(() => {
+	Math.random = seeded(1);
+});
 
 function setup(settings: Record<string, unknown> = {}, over: object = {}) {
 	const host = fakeHost(over);

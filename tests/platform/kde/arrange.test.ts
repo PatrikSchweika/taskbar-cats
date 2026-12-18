@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 
 import {
 	ARRANGE_EMPTY_HINT,
@@ -19,7 +19,7 @@ import {
 import type { DesktopFacts } from "../../../src/platform/kde/desktop.ts";
 import { TickGuard } from "../../../src/platform/kde/guard.ts";
 import type { Row } from "../../../src/platform/kde/rows.ts";
-import { makeCats } from "../../support/core/harness.ts";
+import { makeCats, seeded } from "../../support/core/harness.ts";
 import {
 	A,
 	appWindow,
@@ -37,6 +37,11 @@ const PLAIN = desktop([A], [panel(A)]);
 const SIZE = 62;
 /** On every piece of furniture, as far down as it goes. */
 const LOW = 700;
+
+/** The same luck for every test, so that none fails by chance. */
+beforeEach(() => {
+	Math.random = seeded(1);
+});
 
 /** An App that is arranging, and a hand to do it with. */
 class Bench {
