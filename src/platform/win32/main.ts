@@ -40,10 +40,10 @@ import { ACTIVE_INTERVAL_MS } from "../../core/colony.js";
 import type { Settings } from "../../core/config.js";
 import { parseAccelerator, toElectronAccelerator } from "../../core/hotkey.js";
 import { parseManifest, type SpriteManifest } from "../../core/sprites.js";
+import { stripHeight } from "../../core/strip.js";
 import { ConfigStore } from "./config.js";
 import { CHANNELS, type Layout, type SettingsDescription } from "./ipc.js";
 import { loadShell, type Win32Shell } from "./native.js";
-import { stripHeight } from "./strip.js";
 import {
 	type Desktop,
 	type Display,

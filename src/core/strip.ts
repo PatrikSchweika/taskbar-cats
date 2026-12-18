@@ -1,8 +1,8 @@
 /**
- * How tall the overlay strip is. Kept free of Electron and DOM imports so the
- * main process can use it and tests can run it under plain Node.
+ * How tall the strip is that the cats are drawn in, where that is a window of
+ * its own.
  */
-import { CAT_SIZE_MAX } from "../../core/cats.js";
+import { CAT_SIZE_MAX } from "./cats.js";
 
 /** Head-room above the cats so a tall sprite is never clipped. */
 export const STRIP_SLACK = 24;
