@@ -96,6 +96,8 @@ export class FakeItem implements Item {
 export interface FakeHost extends Host {
 	items: FakeItem[];
 	logged: string[];
+	/** Every text it was given to store, the last one last. */
+	saved: { settings: string[]; buttons: string[] };
 	/** What `now` says, in milliseconds. */
 	time: number;
 	/** The cats' own pictures, without furniture. */
@@ -108,6 +110,7 @@ export function fakeHost(over: Partial<Host> = {}): FakeHost {
 		flags: { crowd: false, fault: null },
 		items: [],
 		logged: [],
+		saved: { settings: [], buttons: [] },
 		// Midsummer, so that no season adds hats or snow.
 		time: Date.UTC(2026, 6, 1, 12),
 		make(kind, layer) {
@@ -120,8 +123,12 @@ export function fakeHost(over: Partial<Host> = {}): FakeHost {
 		},
 		now: () => host.time,
 		after: () => () => {},
-		saveSettings: () => {},
-		saveButtons: () => {},
+		saveSettings: (text) => {
+			host.saved.settings.push(text);
+		},
+		saveButtons: (text) => {
+			host.saved.buttons.push(text);
+		},
 		cats: () =>
 			host.items.filter((item) => item.kind === "sprite" && !item.destroyed),
 		...over,
@@ -132,10 +139,11 @@ export function fakeHost(over: Partial<Host> = {}): FakeHost {
 export function makeApp(
 	host: Host,
 	settings: Record<string, unknown> | string = "",
+	buttons = "",
 ): App {
 	const text =
 		typeof settings === "string" ? settings : JSON.stringify(settings);
-	return new App(host, { settings: text, buttons: "" });
+	return new App(host, { settings: text, buttons });
 }
 
 /** Tick as often as main.qml's timer would, the clock going along. */

@@ -11,6 +11,7 @@
 #   tools/test-plasma.sh point 640,690,2 click # x,y,seconds to get there
 #   tools/test-plasma.sh key 29,56,46          # held together: Ctrl+Alt+C
 #   tools/test-plasma.sh shot out.png [x,y,w,h] [zoom]
+#   tools/test-plasma.sh restart               # as after a crash; the home folder stays
 #   tools/test-plasma.sh log                   # KWin's, with what the script logs
 #   tools/test-plasma.sh stop
 #
@@ -71,12 +72,28 @@ start() {
         --device "$device" --group-add "$(stat -c %g "$device")" \
         --env LANG=C.UTF-8 --env SCREENS="$screens" --env SCALE="$scale" \
         "$NAME" >/dev/null || die "could not start the container"
+    wait_for_panel "$screens" "$scale"
+    trap - EXIT HUP INT TERM
+}
 
+# Kills the whole session at once and starts another in the same container. So
+# everything in the home folder is still there, and it is never this machine's.
+# An installed script loads with the new session, without another install.
+restart() {
+    local size
+    size="$(inside -- bash -c 'echo "$SCREENS $SCALE"')" || die "nothing to restart: start it first"
+    docker kill "$NAME" >/dev/null && docker start "$NAME" >/dev/null \
+        || die "could not restart the container"
+    # shellcheck disable=SC2086 # Two words on purpose.
+    wait_for_panel $size
+}
+
+wait_for_panel() {
+    local screens="$1" scale="$2"
     for _ in $(seq 30); do
         sleep 1
         has_panel || continue
         [ "$scale" = 1 ] || rescale "$screens" "$scale" || die "could not scale the screens"
-        trap - EXIT HUP INT TERM
         echo "Plasma is up"
         return
     done
@@ -148,7 +165,7 @@ shot() {
 }
 
 usage() {
-    echo "usage: $0 start [screens] [scale] | stop | install |" >&2
+    echo "usage: $0 start [screens] [scale] | restart | stop | install |" >&2
     echo "       point <x,y,secs|down|up|click|right>... | key <code[,code]>... |" >&2
     echo "       shot <file> [x,y,w,h] [zoom] | log | run [-d] <command>..." >&2
     exit 1
@@ -158,6 +175,7 @@ command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
     start)   start "$@" ;;
+    restart) restart ;;
     stop)    stop ;;
     install) install ;;
     point)   inside -- /opt/plasma/point "$@" ;;

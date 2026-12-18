@@ -16,7 +16,7 @@ import {
 	PointerTracker,
 	type World,
 } from "../../core/colony.js";
-import { normalizeSettings, type Settings } from "../../core/config.js";
+import { normalizeSettings, toStorage } from "../../core/config.js";
 import { ACCESSORIES } from "../../core/looks.js";
 import type { After } from "../../core/rehoming.js";
 import { stripHeight } from "../../core/strip.js";
@@ -29,6 +29,7 @@ import {
 	PanelPicker,
 } from "./desktop.js";
 import { type Art, Sprites } from "./sprites.js";
+import { ButtonStore, SettingsStore } from "./store.js";
 import { type Item, SpeckView, SpriteView, Stack, TagView } from "./views.js";
 
 const MAX_DT = 0.2; // seconds; a stalled KWin must not teleport every cat
@@ -64,23 +65,43 @@ export interface Scene {
 
 export class App {
 	readonly colony: Colony;
+	readonly store: SettingsStore;
 	/** By the user. */
 	hidden = false;
 
 	private readonly _host: Host;
-	private readonly _settings: Settings;
+	private readonly _buttons: ButtonStore;
 	private readonly _sprites: Sprites;
 	private readonly _picker = new PanelPicker();
 	private readonly _pointer = new PointerTracker();
 	private _strip: Rect = { x: 0, y: 0, w: 0, h: 0 };
-	/** The colony has its cats. They need a floor first, to be spread along. */
-	private _settled = false;
+	/**
+	 * The colony has the settings as they are now. Not before the first tick that
+	 * shows it: new cats need a floor, to be spread along.
+	 */
+	private _synced = false;
 	/** When the colony last moved; null while it is not shown. */
 	private _movedAt: number | null = null;
 
 	constructor(host: Host, stored: { settings: string; buttons: string }) {
 		this._host = host;
-		this._settings = host.flags.crowd ? crowd() : readSettings(stored.settings);
+		// A crowd is for measuring, and must not replace anybody's own cats.
+		const { crowd } = host.flags;
+		this.store = new SettingsStore(
+			crowd ? crowdText() : stored.settings,
+			(text) => {
+				if (!crowd) host.saveSettings(text);
+			},
+			host.log,
+		);
+		this.store.onChange(() => {
+			this._synced = false;
+		});
+		this._buttons = new ButtonStore(
+			stored.buttons,
+			(text) => host.saveButtons(text),
+			host.log,
+		);
 		this._sprites = new Sprites(host.art, host.now, (error) =>
 			host.log(`cannot dress a cat: ${error}`),
 		);
@@ -128,7 +149,7 @@ export class App {
 		const elapsed = (now - (this._movedAt ?? now)) / 1000;
 		const dt = Math.min(MAX_DT, Math.max(MIN_DT, elapsed));
 		this._movedAt = now;
-		this._move(dt, choice, facts.pointer);
+		this._move(now, dt, choice, facts.pointer);
 		return {
 			visible: true,
 			interval: this.colony.allAsleep()
@@ -144,6 +165,7 @@ export class App {
 	}
 
 	private _move(
+		now: number,
 		dt: number,
 		{ panel, bar, icons }: Choice,
 		pointer: { x: number; y: number },
@@ -163,17 +185,24 @@ export class App {
 			pointer: this._pointer.sample,
 		};
 
+		this._buttons.see(world.icons, this.colony.sizeFor(world.icons), w, now);
+		// They go into the file the settings are in, which may have to stay as it
+		// is for now.
+		if (!this._host.flags.crowd && !this.store.unreadable)
+			this._buttons.save(now);
 		// Plasma's panel often has no buttons at all. Until one has been seen,
 		// how thick it is says best how large they will be.
 		const size = bar?.h ?? (panel && Math.min(panel.frame.w, panel.frame.h));
-		this.colony.lastButtons = size ? { size, span: null } : null;
+		this.colony.lastButtons =
+			this._buttons.on(w) ?? (size ? { size, span: null } : null);
 
-		if (!this._settled) {
-			this.colony.sync(this._settings, world.icons, world);
+		const { settings } = this.store;
+		if (!this._synced) {
+			this.colony.sync(settings, world.icons, world);
 			// Only now: when it fails, the next tick goes on from where it got to.
-			this._settled = true;
+			this._synced = true;
 		}
-		this.colony.update(dt, world, this._settings);
+		this.colony.update(dt, world, settings);
 	}
 
 	private _breakOnPurpose(): void {
@@ -196,21 +225,10 @@ function stripOf({ screen, bar }: Choice): Rect {
 	return { x, y: y + h - height, w, h: height };
 }
 
-/** Anything that cannot be read gives the defaults. */
-function readSettings(text: string): Settings {
-	let raw: unknown;
-	try {
-		raw = JSON.parse(text);
-	} catch {
-		// Nothing stored yet, or not by us.
-	}
-	return normalizeSettings(raw);
-}
-
 /** As many cats as there can be, each in other clothes: the most work. */
-function crowd(): Settings {
+function crowdText(): string {
 	const turn = <T>(list: readonly T[], i: number) => list[i % list.length];
-	return normalizeSettings({
+	const settings = normalizeSettings({
 		cats: Array.from({ length: MAX_CATS }, (_, i) => ({
 			fur: turn(FURS, i),
 			tail: turn(TAILS, i),
@@ -218,4 +236,5 @@ function crowd(): Settings {
 			temperament: turn(TEMPERAMENTS, i),
 		})),
 	});
+	return JSON.stringify(toStorage(settings));
 }

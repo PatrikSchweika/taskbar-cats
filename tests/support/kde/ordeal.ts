@@ -91,13 +91,33 @@ const DESKTOPS: Record<string, DesktopFacts> = {
 	"an infinite panel": on(1280, 720, Number.POSITIVE_INFINITY),
 };
 
+/**
+ * Saved buttons, by turns: none, as on a new install, then two that are from
+ * this very screen, so that they count, but hardly by us.
+ */
+function savedButtons(turn: number, { screens }: DesktopFacts): string {
+	const screenWidth = screens[0]?.rect.w ?? 0;
+	const spans = [
+		null,
+		{ min: -1e308, max: 1e308 },
+		{ min: screenWidth + 700, max: screenWidth + 1700 },
+	];
+	const span = spans[turn % spans.length];
+	return span ? JSON.stringify({ size: 1e300, ...span, screenWidth }) : "";
+}
+
+/** Whether something this wide can be seen at all, with its middle at x. */
+function onScreen(x: number, width: number, screenWidth: number): boolean {
+	return x + width / 2 >= 0 && x - width / 2 <= screenWidth;
+}
+
 Math.random = seeded(5);
-for (const [settingsName, settings] of Object.entries(SETTINGS))
-	for (const [desktopName, facts] of Object.entries(DESKTOPS)) {
+for (const [i, [settingsName, settings]] of Object.entries(SETTINGS).entries())
+	for (const [j, [desktopName, facts]] of Object.entries(DESKTOPS).entries()) {
 		// Seen when it hangs: the last line says where.
 		console.log(`${settingsName}, ${desktopName}`);
 		const host = fakeHost();
-		const app = makeApp(host, settings);
+		const app = makeApp(host, settings, savedButtons(i + j, facts));
 		for (let tick = 0; tick < TICKS; tick++) {
 			// Back and forth over the floor, with a rest now and then.
 			const { w, h } = facts.screens[0]?.rect ?? { w: 0, h: 0 };
@@ -109,6 +129,13 @@ for (const [settingsName, settings] of Object.entries(SETTINGS))
 			assert.ok(
 				Number.isFinite(x) && Number.isFinite(y),
 				`${settingsName}, ${desktopName}: a ${kind} is at ${x},${y}`,
+			);
+		// A screen of no real size shows nothing, and the colony is empty.
+		const width = facts.screens[0]?.rect.w ?? 0;
+		for (const { x, size } of [...app.colony.cats, ...app.colony.props])
+			assert.ok(
+				onScreen(x, size, width),
+				`${settingsName}, ${desktopName}: something is at ${x}`,
 			);
 		app.destroy();
 	}

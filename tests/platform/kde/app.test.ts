@@ -5,6 +5,8 @@ import {
 	ACTIVE_INTERVAL_MS,
 	DROWSY_INTERVAL_MS,
 } from "../../../src/core/colony.ts";
+import type { App } from "../../../src/platform/kde/app.ts";
+import type { DesktopFacts } from "../../../src/platform/kde/desktop.ts";
 import { TickGuard } from "../../../src/platform/kde/guard.ts";
 import { JOBS_PER_FRAME } from "../../../src/platform/kde/sprites.ts";
 import { makeCats, makeSettings } from "../../support/core/harness.ts";
@@ -26,6 +28,14 @@ import {
 const PLAIN = desktop([A], [panel(A)]);
 
 const fullscreen = appWindow(A, { fullScreen: true, frame: A.rect });
+
+/** Apps with a button each, at these places along the panel. */
+function withButtons(...at: number[]): DesktopFacts {
+	const apps = at.map((x, i) =>
+		appWindow(A, { id: `app-${i}`, icon: { x, y: 666, w: 46, h: 46 } }),
+	);
+	return desktop([A], [panel(A), ...apps]);
+}
 
 function places(host: FakeHost): number[] {
 	return host.cats().map((cat) => cat.x);
@@ -300,6 +310,45 @@ describe("App", () => {
 			const app = makeApp(host, "{ not json");
 			run(app, host, PLAIN);
 			assert.equal(app.colony.cats.length, 3);
+			assert.deepEqual(host.saved.settings, []);
+		});
+
+		it("has the same cats the next time", () => {
+			const host = fakeHost();
+			const cats = makeApp(host).store.settings.cats;
+			assert.equal(host.saved.settings.length, 1);
+			const next = makeApp(fakeHost(), host.saved.settings[0]);
+			assert.deepEqual(next.store.settings.cats, cats);
+		});
+
+		it("gives the colony a change while it runs", () => {
+			const host = fakeHost();
+			const app = makeApp(host, { cats: makeCats(2) });
+			run(app, host, PLAIN, 10);
+			const [first] = app.colony.cats;
+
+			app.store.update({ beds: 2, cats: makeCats(3, [{ name: "Bean" }]) });
+			run(app, host, PLAIN);
+			assert.equal(app.colony.beds.length, 2);
+			assert.equal(app.colony.cats.length, 3);
+			assert.equal(app.colony.cats[0], first, "the same cat");
+			assert.equal(first?.name, "Bean");
+
+			app.store.update({ beds: 0 });
+			run(app, host, PLAIN);
+			assert.equal(app.colony.beds.length, 0);
+		});
+
+		it("gives the colony a change made while it is hidden", () => {
+			const host = fakeHost();
+			const app = makeApp(host);
+			run(app, host, PLAIN);
+			app.hidden = true;
+			app.store.update({ beds: 2 });
+			run(app, host, PLAIN, 3);
+			app.hidden = false;
+			run(app, host, PLAIN);
+			assert.equal(app.colony.beds.length, 2);
 		});
 
 		it("starts a crowd of eight different cats when built for it", () => {
@@ -308,6 +357,101 @@ describe("App", () => {
 			run(app, host, PLAIN);
 			assert.equal(app.colony.cats.length, 8);
 			assert.equal(new Set(app.colony.cats.map((cat) => cat.look)).size, 8);
+		});
+
+		it("saves nothing at all for a crowd", () => {
+			const host = fakeHost({ flags: { crowd: true, fault: null } });
+			const app = makeApp(host);
+			run(app, host, withButtons(600), 300);
+			app.store.update({ beds: 2 });
+			run(app, host, withButtons(600), 300);
+			assert.equal(app.colony.beds.length, 2);
+			assert.deepEqual(host.saved, { settings: [], buttons: [] });
+		});
+	});
+
+	describe("the last buttons", () => {
+		const SETTINGS = { cats: makeCats(2), "bed-count": 3 };
+		const sizes = (app: App) =>
+			[...app.colony.cats, ...app.colony.props].map((it) => it.iconSize);
+		const beds = (app: App) => app.colony.beds.map((bed) => bed.x);
+
+		it("keep the cats' size and the beds' place, also after a restart", () => {
+			const host = fakeHost();
+			const app = makeApp(host, SETTINGS);
+			run(app, host, withButtons(500, 550, 600), 200);
+			const before = { sizes: sizes(app), beds: beds(app) };
+			assert.deepEqual(before.sizes, Array(5).fill(46));
+			for (const x of before.beds)
+				assert.ok(x < 500 || x > 646, `a bed at ${x} is on the buttons`);
+
+			run(app, host, PLAIN, 200);
+			assert.deepEqual({ sizes: sizes(app), beds: beds(app) }, before);
+			assert.equal(host.saved.buttons.length, 1);
+
+			const next = fakeHost();
+			const again = makeApp(next, SETTINGS, host.saved.buttons[0]);
+			run(again, next, PLAIN, 200);
+			assert.deepEqual({ sizes: sizes(again), beds: beds(again) }, before);
+			assert.deepEqual(next.saved.buttons, []);
+		});
+
+		it("are stored from the left edge of their own screen", () => {
+			const host = fakeHost();
+			const app = makeApp(host, SETTINGS);
+			const icon = { x: 1280 + 600, y: 666, w: 46, h: 46 };
+			const facts = desktop([A, B], [panel(B), appWindow(B, { icon })]);
+			run(app, host, facts, 200);
+			assert.deepEqual(JSON.parse(host.saved.buttons[0] ?? ""), {
+				size: 46,
+				min: 600,
+				max: 646,
+				screenWidth: 1280,
+			});
+		});
+
+		it("of a wider screen give the size, and beds that are on this one", () => {
+			const host = fakeHost();
+			const saved = { size: 46, min: 100, max: 3000, screenWidth: 3840 };
+			const app = makeApp(host, SETTINGS, JSON.stringify(saved));
+			run(app, host, PLAIN);
+			assert.deepEqual(sizes(app), Array(5).fill(46));
+			assert.equal(new Set(beds(app)).size, 3);
+			for (const x of beds(app)) assert.ok(x > 0 && x < 1280, `a bed at ${x}`);
+		});
+
+		for (const [min, max] of [
+			[2000, 3000],
+			[1e300, 1e301],
+		])
+			it(`from ${min} to ${max} leave every bed on a screen of 1280`, () => {
+				const host = fakeHost();
+				const saved = { size: 46, min, max, screenWidth: 1280 };
+				const app = makeApp(host, SETTINGS, JSON.stringify(saved));
+				run(app, host, PLAIN);
+				assert.equal(beds(app).length, 3);
+				for (const x of beds(app))
+					assert.ok(x >= 23 && x <= 1280 - 23, `a bed at ${x}`);
+			});
+
+		it("count as none when they cannot be read", () => {
+			const host = fakeHost();
+			const app = makeApp(host, SETTINGS, "{oops");
+			run(app, host, PLAIN);
+			assert.deepEqual(sizes(app), Array(5).fill(62), "the panel's height");
+			assert.deepEqual(host.logged, []);
+		});
+
+		it("are not stored beside settings that cannot be read", () => {
+			// Storing them would write the file that has to stay as it is.
+			const host = fakeHost();
+			const app = makeApp(host, "{oops");
+			run(app, host, withButtons(600), 300);
+			assert.deepEqual(host.saved, { settings: [], buttons: [] });
+			app.store.update({ beds: 1 });
+			run(app, host, withButtons(600), 300);
+			assert.equal(host.saved.settings.length, 1);
+			assert.equal(host.saved.buttons.length, 1);
 		});
 	});
 

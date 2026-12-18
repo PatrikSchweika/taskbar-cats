@@ -4,6 +4,7 @@
 //
 // Whatever calls into it from here, be it a timer, a shortcut or a click, goes
 // through the guard: guard.run() for what repeats, guard.once() for the rest.
+import QtCore
 import QtQuick
 import org.kde.kwin
 import "kde.mjs" as Kde
@@ -17,8 +18,27 @@ Item {
 	property var alarms: null
 	property var meter: null
 
+	// Made by the first save.
+	property var saved: null
+	readonly property string file: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/taskbar-cats.conf"
+
 	function log(text) {
 		console.warn("taskbar-cats: " + text)
+	}
+
+	// What was stored. Null for settings that are missing from a file there is, as
+	// then the file is damaged and not new.
+	function load() {
+		const found = String(StandardPaths.locate(StandardPaths.ConfigLocation, "taskbar-cats.conf")) === file
+		return {
+			settings: stored.value("settings") ?? (found ? null : ""),
+			buttons: stored.value("buttons") ?? ""
+		}
+	}
+
+	function save(key, text) {
+		if (!saved) saved = writer.createObject(root)
+		saved[key] = text
 	}
 
 	function rect(g) {
@@ -72,6 +92,12 @@ Item {
 		draw(app.tick(facts()))
 	}
 
+	function toggle() {
+		app.hidden = !app.hidden
+		// Now, and not when the timer gets to it: it is slow while they sleep.
+		tick()
+	}
+
 	// Called by the guard, once it has had enough.
 	function leave() {
 		strip.visible = false
@@ -92,6 +118,30 @@ Item {
 	}
 
 	Component { id: delay; Timer { running: true } }
+
+	// Only for reading. One with properties writes to the file as soon as it finds
+	// that one of them is not in there, and a damaged file has to stay as it is.
+	Settings { id: stored; location: root.file }
+
+	// For writing, which Qt does by itself a moment after a change, and when this
+	// is destroyed.
+	Component {
+		id: writer
+
+		Settings {
+			property string settings
+			property string buttons
+
+			location: root.file
+		}
+	}
+
+	ShortcutHandler {
+		name: "Taskbar Cats: hide"
+		text: "Taskbar Cats: hide or show"
+		sequence: "Ctrl+Alt+C"
+		onActivated: root.guard.once("hiding or showing the cats", root.toggle)
+	}
 
 	// Without a parent, as Qt does not show a window that has one.
 	Component { id: stripWindow; Strip {} }
@@ -131,11 +181,10 @@ Item {
 			log,
 			now: Date.now,
 			after: alarms.after,
-			// Nothing is stored yet.
-			saveSettings: () => {},
-			saveButtons: () => {}
+			saveSettings: text => save("settings", text),
+			saveButtons: text => save("buttons", text)
 		}
-		app = guard.start(() => Kde.createApp(host, { settings: "", buttons: "" }))
+		app = guard.start(() => Kde.createApp(host, load()))
 		if (app) ticker.start()
 	}
 
@@ -144,7 +193,12 @@ Item {
 			if (alarms) alarms.clear()
 			if (app) app.destroy()
 		} finally {
-			if (strip) strip.destroy()
+			// Whatever fails, the strip must not stay on the screen.
+			try {
+				if (saved) saved.sync()
+			} finally {
+				if (strip) strip.destroy()
+			}
 		}
 	}
 }
