@@ -227,6 +227,32 @@ describe("Colony", () => {
 				[300, 100, 200],
 			);
 		});
+
+		describe("with the last buttons remembered", () => {
+			const remembering = (size: number) => {
+				const colony = new Colony(fakeHost());
+				colony.lastButtons = { size, span: null };
+				return colony;
+			};
+
+			it("remembers none until a platform says so", () => {
+				assert.equal(new Colony(fakeHost()).lastButtons, null);
+			});
+
+			it("uses their size while there are no icons", () => {
+				assert.equal(remembering(46).sizeFor([]), 46);
+			});
+
+			it("prefers the icons that are there", () => {
+				assert.equal(remembering(46).sizeFor([makeIcon(0, 32)]), 32);
+			});
+
+			it("clamps and rounds their size as it does an icon's", () => {
+				assert.equal(remembering(200).sizeFor([]), 96);
+				assert.equal(remembering(5).sizeFor([]), 20);
+				assert.equal(remembering(47.6).sizeFor([]), 48);
+			});
+		});
 	});
 
 	describe("sync", () => {
@@ -691,6 +717,24 @@ describe("Colony", () => {
 			assert.equal(colony.cats[0].scratchTarget?.handle, icon.handle);
 		});
 
+		it("gives the cats nothing to claw where icons only used to be", () => {
+			// The same run as above, with the icon remembered instead of there.
+			const colony = new Colony(fakeHost());
+			colony.lastButtons = { size: 48, span: { min: 776, max: 824 } };
+			const settings = makeSettings({ cats: makeCats(1) });
+			const world = makeWorld();
+
+			withRandom([0.0], () => {
+				colony.sync(settings, world.icons, makeBounds());
+				tune(colony, { interest: 0, napAfter: Number.POSITIVE_INFINITY });
+				colony.cats[0].x = 800;
+				for (let t = 0; t < 2; t += 1 / 30) {
+					colony.update(1 / 30, world, settings);
+					assert.notEqual(colony.cats[0].state, State.SCRATCH);
+				}
+			});
+		});
+
 		it("lets the cats play only when cats-play is on", () => {
 			const played = (social: boolean): boolean => {
 				const colony = new Colony(fakeHost());
@@ -928,6 +972,75 @@ describe("Colony", () => {
 				colony.props.map((p) => p.x),
 				placed,
 			);
+		});
+
+		describe("with the last buttons remembered", () => {
+			const spots = (colony: Colony) => colony.props.map((p) => p.x);
+
+			it("leaves everything as it was when the last icon goes", () => {
+				const colony = new Colony(fakeHost());
+				const settings = makeSettings({ cats: makeCats(2), beds: 2 });
+				const icons = dock();
+				colony.sync(settings, icons, makeBounds());
+				colony.update(1 / 30, makeWorld({ icons }), settings);
+				const placed = spots(colony);
+
+				const check = (when: string) => {
+					assert.deepEqual(spots(colony), placed, when);
+					for (const thing of [...colony.cats, ...colony.props])
+						assert.equal(thing.iconSize, 48, when);
+				};
+				colony.lastButtons = { size: 48, span: { min: 500, max: 698 } };
+				colony.update(1 / 30, makeWorld(), settings);
+				check("after a tick");
+				colony.sync(settings, [], makeBounds());
+				check("after a settings change");
+			});
+
+			it("keeps clear of where the icons were, and stays there", () => {
+				const colony = new Colony(fakeHost());
+				colony.lastButtons = { size: 48, span: { min: 400, max: 800 } };
+				const settings = makeSettings({ beds: 4 });
+				colony.sync(settings, [], makeBounds());
+				const placed = spots(colony);
+				for (const x of placed)
+					assert.ok(x < 400 || x > 800, `a bed at ${x} is on the icons`);
+
+				const icons = [makeIcon(100), makeIcon(152)];
+				colony.update(1 / 30, makeWorld({ icons }), settings);
+				assert.deepEqual(spots(colony), placed);
+			});
+
+			it("lays it out once more when only their size was known", () => {
+				const colony = new Colony(fakeHost());
+				colony.lastButtons = { size: 48, span: null };
+				const settings = makeSettings({ beds: 2 });
+				colony.sync(settings, [], makeBounds());
+				const before = spots(colony);
+
+				const icons = dock();
+				colony.update(1 / 30, makeWorld({ icons }), settings);
+				const after = spots(colony);
+				assert.notDeepEqual(after, before);
+				for (const x of after)
+					assert.ok(x < 500 || x > 698, `a bed at ${x} is on the dock`);
+
+				icons.push(makeIcon(800));
+				colony.update(1 / 30, makeWorld({ icons }), settings);
+				assert.deepEqual(spots(colony), after, "only the once");
+			});
+
+			it("goes back to the whole floor when nothing is remembered", () => {
+				// What GNOME and Windows do when the dock goes away.
+				const colony = new Colony(fakeHost());
+				const settings = makeSettings({ cats: makeCats(1), beds: 1 });
+				colony.sync(settings, dock(), makeBounds());
+				assert.notEqual(colony.props[0].x, 600);
+
+				colony.update(1 / 30, makeWorld(), settings);
+				assert.equal(colony.props[0].x, 600, "centred again");
+				assert.equal(colony.cats[0].iconSize, 40, "the fallback size");
+			});
 		});
 
 		it("moves the furniture to a new monitor", () => {

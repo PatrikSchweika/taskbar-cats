@@ -62,6 +62,14 @@ export interface World extends Bounds {
 	pointer: { x: number; y: number; idleTime: number };
 }
 
+/** What a platform last knew of the buttons, for while there are none. */
+export interface LastButtons {
+	/** Their logical size, as in {@link IconRect.logicalSize}. */
+	size: number;
+	/** Where they stood along the floor, or null when only the size is known. */
+	span: Span | null;
+}
+
 /** The bounds of a monitor: what both platforms derive them from. */
 export function boundsOfMonitor(monitor: Rect): Bounds {
 	return {
@@ -216,6 +224,12 @@ export class Colony {
 	readonly props: Prop[] = [];
 	/** The mouse currently out, if any. */
 	mouse: Mouse | null = null;
+	/**
+	 * Set by a platform whose bar often has no buttons at all, so that the cats
+	 * keep their size and the furniture its place while there are none. Only
+	 * for sizing and layout: the cats are never told of buttons that are gone.
+	 */
+	lastButtons: LastButtons | null = null;
 
 	private readonly _host: ColonyHost;
 	/** Pairs up idle cats for games and runs them. */
@@ -270,8 +284,8 @@ export class Colony {
 		// height would make the cats scale-factor times too big on HiDPI.
 		const sizes = icons.map((i) => i.logicalSize).filter((n) => n > 0);
 		const median = sizes.sort((a, b) => a - b)[Math.floor(sizes.length / 2)];
-		if (median === undefined) return DEFAULT_SIZE;
-		return Math.round(Math.min(96, Math.max(20, median)));
+		const size = median ?? this.lastButtons?.size ?? DEFAULT_SIZE;
+		return Math.round(Math.min(96, Math.max(20, size)));
 	}
 
 	/** What every cat should have on today, making sure the sprites exist. */
@@ -426,13 +440,15 @@ export class Colony {
 	 * The icon span moves a little every time an app is launched or quit, and
 	 * a bed that slid sideways under a sleeping cat would wake it to walk after
 	 * it. So the layout reacts to the monitor changing and to the dock first
-	 * turning up, not to every icon coming and going.
+	 * turning up, not to every icon coming and going. Where the icons last were
+	 * counts as the dock being there, so it keeps its place when they all go.
 	 */
 	private _layout(bounds: Bounds | null, icons: readonly IconRect[]): void {
 		if (!this.props.length) return;
 		const size = this.props[0].size;
+		const span = iconSpan(icons) ?? this.lastButtons?.span ?? null;
 		const key = bounds
-			? `${bounds.roam.min}:${bounds.roam.max}:${icons.length > 0}:${size}`
+			? `${bounds.roam.min}:${bounds.roam.max}:${span !== null}:${size}`
 			: "none";
 		if (key === this._layoutKey) return;
 		this._layoutKey = key;
@@ -447,7 +463,6 @@ export class Colony {
 		// The pinned ones go exactly where they were put, and count as
 		// obstacles for the automatic ones along with the dock's icons.
 		const blocked: Span[] = [];
-		const span = iconSpan(icons);
 		if (span) blocked.push(span);
 		const automatic: Prop[] = [];
 		for (const prop of this.props) {
