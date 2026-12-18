@@ -39,10 +39,13 @@ import {
 	resolveCatLook,
 	startingCoat,
 } from "../../../core/looks.js";
+import { LAST_CAT } from "../../../core/rehoming.js";
 import type { Season } from "../../../core/season.js";
+import { labelOf } from "../../../core/settingsText.js";
 import { TEMPERAMENTS } from "../../../core/temperament.js";
 import { colourInput, dropDown, element, row } from "./dom.js";
 import type { SpritePreview } from "./preview.js";
+import { WINDOWS_WORDS } from "./words.js";
 
 export type MakePreview = (size: number, still?: boolean) => SpritePreview;
 
@@ -60,8 +63,6 @@ interface CatPageOptions {
 	onBack: () => void;
 	onRehome: () => void;
 }
-
-export const LAST_CAT = "Your last cat can't be rehomed.";
 
 const NO_HATS = { christmasHats: false, newYearHats: false };
 const SIZE_CHOICES = ["small", "normal", "large", "custom"] as const;
@@ -219,6 +220,7 @@ export class CatPage {
 		for (const control of [this._accessory, this._colour])
 			control.addEventListener("change", () => this._wear());
 
+		const sizeLabel = labelOf("size", WINDOWS_WORDS);
 		const sizes = element("div", "sizes");
 		sizes.setAttribute("role", "radiogroup");
 		sizes.setAttribute("aria-label", "Size");
@@ -261,7 +263,7 @@ export class CatPage {
 			row("Tail", undefined, this._tail),
 			row("Accessory", undefined, this._accessory),
 			this._colourRow,
-			row("Size", "next to the taskbar's icons", sizes),
+			row(sizeLabel.title, sizeLabel.hint, sizes),
 			this._pixelsRow,
 			this._rehomeBox,
 		);

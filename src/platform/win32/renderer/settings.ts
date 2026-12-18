@@ -24,15 +24,25 @@ import {
 } from "../../../core/hotkey.js";
 import { currentSeason, SEASON_NAMES, SEASONS } from "../../../core/season.js";
 import {
+	GROUPS,
+	type Group,
+	groupOf,
+	labelOf,
+	positionsLabel,
+	SEASONS_HINT,
+	SEASONS_TITLE,
+	seasonLabel,
+} from "../../../core/settingsText.js";
+import {
 	previewAnimation,
 	type SpriteManifest,
 } from "../../../core/sprites.js";
 import type { SettingsDescription } from "../ipc.js";
 import { CatList } from "./catList.js";
 import { dropDown, element, row } from "./dom.js";
-import { GROUPS, groupOf } from "./groups.js";
 import { SpritePreview } from "./preview.js";
 import { WebSpriteSet } from "./sprites.js";
+import { WINDOWS_WORDS } from "./words.js";
 
 declare const cats: {
 	onSettings(fn: (settings: Settings) => void): void;
@@ -41,61 +51,6 @@ declare const cats: {
 	apply(patch: Partial<Settings>): void;
 	describe(): Promise<SettingsDescription>;
 	manifest(): Promise<SpriteManifest>;
-};
-
-/** Human wording for each key, in the order they should appear. */
-const LABELS: Record<string, { title: string; hint?: string }> = {
-	followPointer: {
-		title: "Cats follow the pointer",
-		hint: "each in its own way; off means they ignore it",
-	},
-	social: {
-		title: "Cats play together",
-		hint: "idle cats sometimes chase, play-fight or groom each other",
-	},
-	nameTags: {
-		title: "Show names on hover",
-		hint: "hold the pointer over a cat to see its name",
-	},
-	fps: { title: "Animation frame rate" },
-	beds: {
-		title: "Cat beds",
-		hint: "on the floor beside the taskbar; a sleepy cat curls up in a free one",
-	},
-	scratchers: {
-		title: "Scratching posts",
-		hint: "something to claw that is not one of your icons",
-	},
-	bowls: {
-		title: "Food bowls",
-		hint: "hungry cats eat here; rub the pointer over an empty bowl to fill it",
-	},
-	mouseInterval: {
-		title: "Mouse visits",
-		hint: "roughly this many seconds apart; every cat joins the hunt. 0 means no mice",
-	},
-	scratchIcons: {
-		title: "Claw at taskbar icons",
-		hint: "cats stop at an icon and scratch it",
-	},
-	wiggleIcons: {
-		title: "Shake the icon being clawed",
-		hint: "not available on Windows — the taskbar belongs to explorer.exe",
-	},
-	season: {
-		title: "Season",
-		hint: "automatic follows the calendar; pick a season to keep it on all year",
-	},
-	christmasHats: { title: "Santa hats", hint: "every cat puts one on" },
-	christmasSnow: {
-		title: "Snow",
-		hint: "along the taskbar, no higher; stops while the cats sleep",
-	},
-	newYearHats: { title: "Party hats", hint: "every cat puts one on" },
-	newYearConfetti: {
-		title: "Confetti",
-		hint: "along the taskbar, no higher; stops while the cats sleep",
-	},
 };
 
 async function main(): Promise<void> {
@@ -154,7 +109,7 @@ async function main(): Promise<void> {
 
 	// -- everything else, under its heading --------------------------------
 	const seasonsGroup = element("section", "group");
-	seasonsGroup.appendChild(element("h2", undefined, "Seasons"));
+	seasonsGroup.appendChild(element("h2", undefined, SEASONS_TITLE));
 	form.appendChild(seasonsGroup);
 	const groups = new Map(
 		GROUPS.map((title) => {
@@ -164,13 +119,11 @@ async function main(): Promise<void> {
 			return [title, group];
 		}),
 	);
-	const place = (
-		title: (typeof GROUPS)[number],
-		...nodes: HTMLElement[]
-	): void => groups.get(title)?.append(...nodes);
+	const place = (title: Group, ...nodes: HTMLElement[]): void =>
+		groups.get(title)?.append(...nodes);
 
 	for (const [name, spec] of Object.entries(INT_SETTINGS)) {
-		const label = LABELS[name] ?? { title: spec.key };
+		const label = labelOf(name, WINDOWS_WORDS);
 		const input = element("input");
 		input.type = "range";
 		input.min = String(spec.min);
@@ -194,9 +147,8 @@ async function main(): Promise<void> {
 
 	const boolRow = (
 		name: string,
-		key: string,
 	): { wrapper: HTMLElement; input: HTMLInputElement } => {
-		const label = LABELS[name] ?? { title: key };
+		const label = labelOf(name, WINDOWS_WORDS);
 		const input = element("input");
 		input.type = "checkbox";
 		input.checked = current[name as keyof Settings] as boolean;
@@ -212,10 +164,10 @@ async function main(): Promise<void> {
 	const seasonal = new Set<string>(
 		SEASON_NAMES.flatMap((name) => SEASONS[name].settings),
 	);
-	for (const [name, { key }] of Object.entries(BOOL_SETTINGS)) {
+	for (const name of Object.keys(BOOL_SETTINGS)) {
 		// Those of a season are with that season, below.
 		if (seasonal.has(name)) continue;
-		const { wrapper, input } = boolRow(name, key);
+		const { wrapper, input } = boolRow(name);
 		// The GNOME backend shakes the real dock icon while a cat claws it.
 		// Nothing outside explorer.exe can do that to a taskbar button, so the
 		// setting is shown, explained and disabled rather than quietly missing.
@@ -231,28 +183,23 @@ async function main(): Promise<void> {
 	// right now, whether by the calendar or because it was picked.
 	const seasons = (): void => {
 		const section = element("div", "seasons");
-		section.appendChild(
-			element("div", "hint", "The cats dress up for the time of year."),
-		);
+		section.appendChild(element("div", "hint", SEASONS_HINT));
 		seasonsGroup.appendChild(section);
 
 		const { choices } = CHOICE_SETTINGS.season;
-		const picker = dropDown(choices, (choice) => {
-			if (choice === "auto") return "Automatic";
-			return choice === "off" ? "Off" : SEASONS[choice].title;
-		});
+		const picker = dropDown(choices, seasonLabel);
 		picker.addEventListener("change", () => {
 			cats.apply({ season: picker.value as SeasonChoice });
 		});
-		section.appendChild(row(LABELS.season.title, LABELS.season.hint, picker));
+		const label = labelOf("season", WINDOWS_WORDS);
+		section.appendChild(row(label.title, label.hint, picker));
 
 		const blocks = SEASON_NAMES.map((name) => {
 			const { title, dates, settings: own } = SEASONS[name];
 			const block = element("div", "season");
 			block.appendChild(element("div", "title", title));
 			block.appendChild(element("div", "hint", dates));
-			for (const setting of own)
-				block.appendChild(boolRow(setting, BOOL_SETTINGS[setting].key).wrapper);
+			for (const setting of own) block.appendChild(boolRow(setting).wrapper);
 			section.appendChild(block);
 			return { name, block };
 		});
@@ -274,17 +221,12 @@ async function main(): Promise<void> {
 	const positions = (
 		countName: "beds" | "scratchers" | "bowls",
 		listName: "bedPositions" | "scratcherPositions" | "bowlPositions",
-		noun: string,
+		noun: "Bed" | "Post" | "Bowl",
 	): void => {
 		const section = element("div", "positions");
-		section.appendChild(element("div", "title", `${noun} positions`));
-		section.appendChild(
-			element(
-				"div",
-				"hint",
-				`Percent of the floor from the left edge. Auto leaves a ${noun.toLowerCase()} where the cats would put it.`,
-			),
-		);
+		const label = positionsLabel(noun);
+		section.appendChild(element("div", "title", label.title));
+		section.appendChild(element("div", "hint", label.hint));
 		const list = element("div", "list");
 		section.appendChild(list);
 		place("Furniture and toys", section);
@@ -374,14 +316,8 @@ async function main(): Promise<void> {
 	// -- arranging on screen -----------------------------------------------
 	// The easy way to place the furniture: drag it along the taskbar itself.
 	// Disabled while that is already going on.
-	place(
-		"Furniture and toys",
-		row(
-			"Place the furniture",
-			"drag beds, posts and bowls right on the taskbar",
-			arrangeButton,
-		),
-	);
+	const arrange = labelOf("arrange", WINDOWS_WORDS);
+	place("Furniture and toys", row(arrange.title, arrange.hint, arrangeButton));
 
 	positions("beds", "bedPositions", "Bed");
 	positions("scratchers", "scratcherPositions", "Post");
@@ -391,12 +327,8 @@ async function main(): Promise<void> {
 	const hotkeyRow = (): void => {
 		const shown = element("span", "value");
 		const button = element("button", undefined, "Change");
-		const wrapper = row(
-			"Hide or show the cats",
-			"a keyboard shortcut that works in any program",
-			button,
-			shown,
-		);
+		const label = labelOf("hotkey", WINDOWS_WORDS);
+		const wrapper = row(label.title, label.hint, button, shown);
 		const status = element("div", "error");
 		status.hidden = true;
 		wrapper.querySelector(".text")?.appendChild(status);

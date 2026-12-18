@@ -4,7 +4,7 @@
  * A prop is a sprite with a fixed place on the floor that the cats know about —
  * a bed is somewhere to sleep, a post is something to claw, a bowl is somewhere
  * to eat. Where they stand is decided here too, by {@link layoutProps}, so
- * both platforms put them in the same place for the same dock.
+ * every platform puts them in the same place for the same dock.
  */
 import type { Cat } from "./cat.js";
 import type { CatView, IconRect, SpriteSource } from "./types.js";

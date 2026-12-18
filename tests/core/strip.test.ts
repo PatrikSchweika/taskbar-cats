@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { stripHeight } from "../../../src/platform/win32/strip.ts";
+import { stripHeight } from "../../src/core/strip.ts";
 
 describe("stripHeight", () => {
 	it("leaves room for a name tag above the largest cat", () => {

@@ -2,7 +2,7 @@
  * Keyboard accelerators, in the three spellings this project needs.
  *
  * GTK's form ("<Control><Alt>c") is what GNOME's keybinding API reads and so
- * what is stored on both platforms. Electron wants "Ctrl+Alt+C". Humans want
+ * what is stored on every platform. Electron wants "Ctrl+Alt+C". Humans want
  * "Ctrl + Alt + C". This module converts between them without touching any
  * platform API, so the conversions are unit tested on plain Node.
  */

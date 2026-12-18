@@ -1,6 +1,7 @@
 node_modules/
 build/
 build-win32/
+build-kde/
 dist/
 # node-gyp's output for the Windows taskbar helper
 native/*/build/

@@ -1,8 +1,9 @@
 /**
- * The settings both platforms honour, with one copy of the defaults and ranges.
+ * The settings every platform honours, with one copy of the defaults and ranges.
  *
- * GNOME reads these from GSettings and Windows from a JSON file, but a cat
- * should behave identically on both, so the *meaning* of every key lives here.
+ * GNOME reads these from GSettings, Windows from a JSON file and KDE from one
+ * JSON text, but a cat should behave identically on all of them, so the
+ * *meaning* of every key lives here.
  * `tests/config.test.ts` parses the GSettings schema and fails if it drifts
  * from this table.
  */

@@ -19,6 +19,12 @@ export interface LookIO<H> {
 	 * @param file the frame's own file name, like `walk_0.svg`.
 	 */
 	make(key: string, file: string, svg: string): Promise<H>;
+	/**
+	 * Compose one frame when there is time for it, for a platform that must not
+	 * be held up by many at once. Without this, each is composed as soon as its
+	 * files are read.
+	 */
+	run?<T>(job: () => T): Promise<T>;
 }
 
 interface Outfit<H> {
@@ -73,54 +79,69 @@ export class Wardrobe<H> {
 		this._texts.clear();
 	}
 
-	private async _make(outfit: Outfit<H>): Promise<void> {
-		const { look } = outfit;
+	// No async functions here or in what this calls: in Qt 6.10 they crash KDE's
+	// window manager. See usesGenerators() in tools/kde.ts.
+	private _make(outfit: Outfit<H>): Promise<void> {
 		this._making++;
-		try {
-			outfit.frames = new Map(
-				await Promise.all(
-					Object.entries(this._stock.animations).map(
-						async ([animation, count]): Promise<[string, H[]]> => [
-							animation,
-							await Promise.all(
-								Array.from({ length: count }, (_, frame) =>
-									this._makeFrame(look, animation, frame),
-								),
-							),
-						],
-					),
-				),
-			);
-		} catch (e) {
-			// Dropped or destroyed while it was being made: nobody is waiting.
-			if (this._outfits.get(look.key) !== outfit) return;
-			this._onError(e);
-			// A plain cat beats an invisible one.
-			outfit.frames = new Map(
-				Object.keys(this._stock.animations).map((animation) => [
-					animation,
-					[...this._stock.frames(animation)],
-				]),
-			);
-		} finally {
+		const done = () => {
 			if (--this._making === 0) this._texts.clear();
-		}
+		};
+		return Promise.all(
+			Object.entries(this._stock.animations).map(([animation, count]) =>
+				Promise.all(
+					Array.from({ length: count }, (_, frame) =>
+						this._makeFrame(outfit, animation, frame),
+					),
+				).then((frames): [string, H[]] => [animation, frames]),
+			),
+		)
+			.then((frames) => {
+				outfit.frames = new Map(frames);
+			})
+			.catch((e) => {
+				// Dropped or destroyed while it was being made: nobody is waiting.
+				if (!this._isWorn(outfit)) return;
+				this._onError(e);
+				// A plain cat beats an invisible one.
+				outfit.frames = new Map(
+					Object.keys(this._stock.animations).map((animation) => [
+						animation,
+						[...this._stock.frames(animation)],
+					]),
+				);
+			})
+			.then(done, (e) => {
+				done();
+				throw e;
+			});
 	}
 
-	private async _makeFrame(
-		look: Look,
+	private _makeFrame(
+		outfit: Outfit<H>,
 		animation: string,
 		frame: number,
 	): Promise<H> {
-		const { base, layers } = lookPaths(look, animation, frame);
-		const [fur, ...worn] = await Promise.all(
-			[base, ...layers].map((path) => this._read(path)),
-		);
-		return this._io.make(
-			look.key,
-			`${animation}_${frame}.svg`,
-			composeFrame(look, fur ?? "", worn),
-		);
+		const { look } = outfit;
+		// In here, anything thrown while starting on it fails the promise.
+		const texts = new Promise<string[]>((resolve) => {
+			const { base, layers } = lookPaths(look, animation, frame);
+			resolve(Promise.all([base, ...layers].map((path) => this._read(path))));
+		});
+		return texts
+			.then(([fur, ...worn]) => {
+				const compose = () => composeFrame(look, fur ?? "", worn);
+				if (!this._io.run) return compose();
+				return this._io.run(() => {
+					// It may have been taken off while this waited for its turn.
+					if (!this._isWorn(outfit)) throw new Error("nobody wears it");
+					return compose();
+				});
+			})
+			.then((svg) => this._io.make(look.key, `${animation}_${frame}.svg`, svg));
+	}
+
+	private _isWorn(outfit: Outfit<H>): boolean {
+		return this._outfits.get(outfit.look.key) === outfit;
 	}
 
 	private _read(path: string): Promise<string> {

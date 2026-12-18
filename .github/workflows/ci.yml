@@ -79,6 +79,23 @@ jobs:
       - name: Build the Windows overlay
         run: npm run win:build
 
+      # Building the KDE package is also its lint: tools/kde.ts stops at any
+      # built-in that Qt's JavaScript lacks, which no type check can see.
+      - name: Pack the KWin script
+        run: npm run kde:pack
+
+      - name: The package is shaped like a KWin script
+        run: npm run kde:check
+
+      # Both packages are written to dist/, and neither may clean it.
+      - name: The extension's zip is still there
+        run: |
+          zip="dist/$(node -p "require('./src/metadata.json').uuid").shell-extension.zip"
+          if [ ! -f "$zip" ]; then
+            echo "::error::$zip is gone after packing the KWin script"
+            exit 1
+          fi
+
       - name: Test
         run: npm test
 

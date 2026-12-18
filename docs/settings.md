@@ -26,7 +26,7 @@ Click a cat to open its page, where you can change:
 - **Tail**: regular, a bobtail, long, fluffy or curled. Goes with any fur.
 - **Accessory**: none, a collar, a collar with a bell, or a bow tie, in any
   colour.
-- **Size**, next to the icons on your dock or taskbar: *Small* is 75%, *Normal*
+- **Size**, next to the icons on your dock, taskbar or panel: *Small* is 75%, *Normal*
   the same size and *Large* 130%. *Custom* sets an exact size from 16 to 128
   pixels, which stays the same whatever size your icons are.
 
@@ -73,20 +73,21 @@ If you pick another fur, the cat keeps your custom coat for next time.
 
 ## Everything else
 
-The names below are the ones on GNOME. On Windows two are worded differently:
-*Claw at taskbar icons* and *Shake the icon being clawed*.
+The names below are the ones on GNOME. Two are worded differently elsewhere:
+*Claw at taskbar icons* on Windows, or *Claw at panel icons* on KDE, and *Shake
+the icon being clawed* on both.
 
 | Setting | Default | What it does |
 |---|---|---|
 | Season | Automatic | The season the cats dress up for. Automatic follows the calendar. Pick a season to keep it on all year, or turn it off |
 | Christmas: Santa hats | on | Every cat wears a Santa hat |
-| Christmas: snow | on | Snow falls along the bottom of the screen, no higher than the dock or taskbar. It stops while the cats sleep. With a dock on the side of the screen it falls on the dock alone. On Windows it needs the taskbar at the bottom of the screen |
+| Christmas: snow | on | Snow falls along the bottom of the screen, no higher than the dock, taskbar or panel. It stops while the cats sleep. With a dock on the side of the screen it falls on the dock alone. On Windows and KDE it needs the taskbar or panel at the bottom of the screen |
 | New Year: party hats | on | Every cat wears a party hat |
 | New Year: confetti | on | Coloured confetti falls where the snow does, under the same rules |
 | Cats follow the pointer | on | Cats come to your pointer, each in its own way. Off means they ignore it, and hunters do not stalk it |
 | Cats play together | on | Idle cats sometimes chase, play-fight or groom each other |
 | Show names on hover | on | Hold the pointer over a cat to see its name |
-| Hide or show the cats | Ctrl+Alt+C | A keyboard shortcut that hides every cat and brings them back. Works in any program. Clear it to turn it off |
+| Hide or show the cats | Ctrl+Alt+C | A keyboard shortcut that hides every cat and brings them back. Works in any program. Clear it to turn it off. On KDE you change it in *System Settings > Keyboard > Shortcuts* |
 | Scratch app icons | on | Cats stop at an icon and claw it |
 | Shake the scratched icon | on | GNOME only. Moves the real dock icon |
 | Cat beds | 0 | Beds next to the dock (0 to 8). Sleepy cats walk to a free bed |
@@ -114,10 +115,11 @@ purrs, with a small red heart rising above it. There is no setting for this.
 
 By default beds, posts and bowls pick their own spots. To place them yourself,
 turn on arrange mode. On GNOME, switch on *Arrange on screen* in the settings.
-On Windows, tick *Arrange furniture* in the tray menu, or press *Arrange on
-screen…* in the settings window.
+On Windows and KDE, tick *Arrange furniture* in the tray menu, or press *Arrange on
+screen…* in the settings. With a KDE panel that hides itself, use the position
+sliders instead.
 
-Drag a bed, post or bowl along the dock or taskbar to put it where you want it.
+Drag a bed, post or bowl along the dock, taskbar or panel to put it where you want it.
 Pinned props get a thicker outline. Double-click a prop to hand it back to
 automatic placement. The toolbar has *Reset all*, which returns every prop to
 automatic, and *Done*, which ends arranging. Arrange mode also ends by itself

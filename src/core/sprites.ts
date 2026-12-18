@@ -6,7 +6,7 @@
  * core/looks.ts colours them for every coat. What a cat can wear is at
  * assets/cats/accessories/<name>/<animation>_<n>.svg, and the props (beds,
  * scratching posts, the mouse) at assets/cats/props/<name>_<n>.svg. All are
- * described by assets/cats/manifest.json, so neither platform has to guess
+ * described by assets/cats/manifest.json, so no platform has to guess
  * frame counts. GNOME loads those paths through Gio; the Windows renderer
  * fetches them as URLs. Only the loading differs, so only the loading is
  * platform code.
@@ -101,20 +101,25 @@ export function propFramePath(name: string, frame: number): string {
 	return `${PROPS_DIR}/${name}_${frame}.svg`;
 }
 
+// Arrays, and not generators, which crash KDE's window manager in Qt 6.10. See
+// usesGenerators() in tools/kde.ts.
+
 /** Every (animation, frame) the manifest promises of each tail. */
-export function* eachFrame(
+export function eachFrame(
 	manifest: SpriteManifest,
-): Generator<{ animation: string; frame: number }> {
-	for (const [animation, count] of Object.entries(manifest.animations))
-		for (let frame = 0; frame < count; frame++) yield { animation, frame };
+): { animation: string; frame: number }[] {
+	return Object.entries(manifest.animations).flatMap(([animation, count]) =>
+		Array.from({ length: count }, (_, frame) => ({ animation, frame })),
+	);
 }
 
 /** Every (prop, frame) the manifest promises. */
-export function* eachPropFrame(
+export function eachPropFrame(
 	manifest: SpriteManifest,
-): Generator<{ name: string; frame: number }> {
-	for (const [name, count] of Object.entries(manifest.props ?? {}))
-		for (let frame = 0; frame < count; frame++) yield { name, frame };
+): { name: string; frame: number }[] {
+	return Object.entries(manifest.props ?? {}).flatMap(([name, count]) =>
+		Array.from({ length: count }, (_, frame) => ({ name, frame })),
+	);
 }
 
 /** How long each preview frame is shown in the settings UIs. */

@@ -24,7 +24,8 @@
 	},
 	// The Windows backend is Electron and Node, not GJS: it gets its own
 	// tsconfig with its own types. Compiling it here would fail on the first
-	// `import { app } from "electron"`.
+	// `import { app } from "electron"`. The KDE backend runs inside KWin and has
+	// its own for the same reason.
 	"include": ["src/**/*.ts"],
-	"exclude": ["src/platform/win32/**"]
+	"exclude": ["src/platform/win32/**", "src/platform/kde/**"]
 }

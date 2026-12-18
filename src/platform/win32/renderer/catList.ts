@@ -7,15 +7,12 @@ import type { CatRecord } from "../../../core/cats.js";
 import { describeCat } from "../../../core/catText.js";
 import type { Settings } from "../../../core/config.js";
 import { type Look, resolveCatLook } from "../../../core/looks.js";
+import { FULL_HOUSE, LAST_CAT, Rehoming } from "../../../core/rehoming.js";
 import { currentSeason } from "../../../core/season.js";
-import { CatPage, type Hats, LAST_CAT, type MakePreview } from "./catPage.js";
+import { CatPage, type Hats, type MakePreview } from "./catPage.js";
 import { element } from "./dom.js";
 import { Echoes } from "./echoes.js";
 import type { SpritePreview } from "./preview.js";
-
-const FULL_HOUSE = "Eight cats is a full house.";
-/** How long the chance to undo a rehoming lasts. */
-const UNDO_MS = 8000;
 
 interface CatListOptions {
 	settings: Settings;
@@ -46,6 +43,7 @@ export class CatList {
 	readonly element = element("section", "group cats");
 	private readonly _options: CatListOptions;
 	private readonly _editor: CatEditor;
+	private readonly _rehoming: Rehoming;
 	private readonly _echoes: Echoes<readonly CatRecord[]>;
 	private readonly _adopt = element("button", undefined, "+ Adopt");
 	private readonly _adoptBox = element("span");
@@ -56,7 +54,6 @@ export class CatList {
 	private _page: CatPage | null = null;
 	/** How far down the list was when the page opened. */
 	private _scroll = 0;
-	private _undoTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(options: CatListOptions) {
 		this._options = options;
@@ -67,6 +64,14 @@ export class CatList {
 			options.save(cats);
 			this._render();
 		});
+		this._rehoming = new Rehoming(
+			this._editor,
+			(ms, fn) => {
+				const timer = setTimeout(fn, ms);
+				return () => clearTimeout(timer);
+			},
+			() => this._renderNotice(),
+		);
 
 		this._adopt.addEventListener("click", () => this._adoptCat());
 		this._adoptBox.appendChild(this._adopt);
@@ -86,7 +91,7 @@ export class CatList {
 	// -- what the user does ---------------------------------------------------
 
 	private _adoptCat(): void {
-		this._dropNotice();
+		this._rehoming.drop();
 		const cat = this._editor.adopt();
 		if (cat) this._open(cat.id);
 	}
@@ -126,31 +131,7 @@ export class CatList {
 	private _rehome(id: string): void {
 		if (!this._editor.canRehome) return;
 		this._closePage();
-		this._dropNotice();
-		const cat = this._editor.rehome(id);
-		if (!cat) return;
-
-		const undo = element("button", undefined, "Undo");
-		undo.addEventListener("click", () => {
-			this._dropNotice();
-			this._editor.undo();
-		});
-		const bar = element("div", "bar");
-		bar.append(
-			element("span", undefined, `${cat.name} found a new home.`),
-			undo,
-		);
-		this._options.notice.replaceChildren(bar);
-		this._undoTimer = setTimeout(() => {
-			this._dropNotice();
-			this._editor.forgetRehomed();
-		}, UNDO_MS);
-	}
-
-	private _dropNotice(): void {
-		if (this._undoTimer) clearTimeout(this._undoTimer);
-		this._undoTimer = null;
-		this._options.notice.replaceChildren();
+		this._rehoming.rehome(id);
 	}
 
 	// -- what the user sees ---------------------------------------------------
@@ -160,6 +141,20 @@ export class CatList {
 			settings: this._settings,
 			season: currentSeason(this._settings.season, new Date()),
 		};
+	}
+
+	private _renderNotice(): void {
+		const { notice } = this._options;
+		const { message } = this._rehoming;
+		if (message === null) {
+			notice.replaceChildren();
+			return;
+		}
+		const undo = element("button", undefined, "Undo");
+		undo.addEventListener("click", () => this._rehoming.undo());
+		const bar = element("div", "bar");
+		bar.append(element("span", undefined, message), undo);
+		notice.replaceChildren(bar);
 	}
 
 	private _render(): void {

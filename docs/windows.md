@@ -10,7 +10,7 @@ native helper tells it where the taskbar and its buttons are.
 ## What is the same
 
 All cat behaviour. The code in `src/core/` is shared, so a cat acts the same on
-both platforms. The settings and the sprite art are the same too.
+every platform. The settings and the sprite art are the same too.
 
 ## What is different
 

@@ -48,7 +48,7 @@ export const NAME_MAX = 24;
 export const CAT_SIZE_MIN = 16;
 export const CAT_SIZE_MAX = 128;
 
-/** Where the cats are stored, on both platforms. */
+/** Where the cats are stored, on every platform. */
 export const CATS_KEY = "cats";
 
 /** What held the cats before {@link CATS_KEY}. Only ever read. */

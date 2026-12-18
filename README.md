@@ -8,7 +8,8 @@ Taskbar Cats is a small colony of pixel-art cats that lives along the bottom of
 your screen. They chase your pointer, claw your icons and fall asleep when you
 get boring. They will not help you work.
 
-Runs on **Ubuntu / GNOME** (GNOME Shell 45 to 50) and **Windows**.
+Runs on **Ubuntu / GNOME** (GNOME Shell 45 to 50), **KDE Plasma** (6.6 and 6.8)
+and **Windows**.
 
 ## What they get up to
 
@@ -88,9 +89,21 @@ their icon for settings. More in [docs/windows.md](docs/windows.md).
 
 To update, do steps 1 and 2 again with the new zip.
 
+### KDE Plasma
+
+1. Download `Taskbar-Cats-<version>-kde-plasma.kwinscript`.
+
+2. In System Settings, open **Window Management > KWin Scripts**, click **Install
+   from File…** and pick it.
+
+3. Tick **Taskbar Cats** and click **Apply**.
+
+To update, do steps 1 and 2 again, then log out and back in. More in
+[docs/kde.md](docs/kde.md).
+
 ## Herding them
 
-Open the settings from the tray icon on Windows, or on GNOME with:
+Open the settings from the tray icon on Windows and KDE, or on GNOME with:
 
 ```bash
 gnome-extensions prefs taskbar-cats@patrikschweika.github.io

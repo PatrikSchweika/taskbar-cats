@@ -5,7 +5,7 @@
  * Extracted so the GNOME extension and the Windows overlay share cat count,
  * what each wears, auto-sizing against the dock, sleep detection and pointer
  * idle tracking — and now the furniture and the mouse, which are the colony's
- * too. Both platforms then reduce to "find the dock, build a World, call
+ * too. Each platform then reduces to "find the dock, build a World, call
  * update()".
  */
 
@@ -44,7 +44,8 @@ export const ACTIVE_INTERVAL_MS = 33; // ~30Hz while anything is happening
 export const DROWSY_INTERVAL_MS = 250; // when every cat is asleep or the dock is gone
 const POINTER_EPS = 2; // px of jitter that does not count as movement
 const SEASON_CHECK = 60; // seconds between looks at the calendar
-const DEFAULT_SIZE = 40; // used only until the dock can be measured
+// Used until the dock can be measured, unless the platform remembers a size.
+const DEFAULT_SIZE = 40;
 
 /** How far the cats may walk, and where the floor is. */
 export interface Bounds {
@@ -62,7 +63,15 @@ export interface World extends Bounds {
 	pointer: { x: number; y: number; idleTime: number };
 }
 
-/** The bounds of a monitor: what both platforms derive them from. */
+/** What a platform last knew of the buttons, for while there are none. */
+export interface LastButtons {
+	/** Their logical size, as in {@link IconRect.logicalSize}. */
+	size: number;
+	/** Where they stood along the floor, or null when only the size is known. */
+	span: Span | null;
+}
+
+/** The bounds of a monitor: what every platform derives them from. */
 export function boundsOfMonitor(monitor: Rect): Bounds {
 	return {
 		roam: { min: monitor.x, max: monitor.x + monitor.w },
@@ -216,6 +225,12 @@ export class Colony {
 	readonly props: Prop[] = [];
 	/** The mouse currently out, if any. */
 	mouse: Mouse | null = null;
+	/**
+	 * Set by a platform whose bar often has no buttons at all, so that the cats
+	 * keep their size and the furniture its place while there are none. Only
+	 * for sizing and layout: the cats are never told of buttons that are gone.
+	 */
+	lastButtons: LastButtons | null = null;
 
 	private readonly _host: ColonyHost;
 	/** Pairs up idle cats for games and runs them. */
@@ -263,15 +278,16 @@ export class Colony {
 	 * The dock often does not exist yet when we start — on GNOME extension load
 	 * order is not guaranteed, on Windows the taskbar may not have been read
 	 * yet — so this is recomputed from the icons we already measured each tick,
-	 * rather than once at startup.
+	 * rather than once at startup. Until there are icons it is the size in
+	 * {@link lastButtons}, where a platform sets that, and else a fixed one.
 	 */
 	sizeFor(icons: readonly IconRect[]): number {
 		// Match the dock's *logical* icon size. Using the measured on-screen
 		// height would make the cats scale-factor times too big on HiDPI.
 		const sizes = icons.map((i) => i.logicalSize).filter((n) => n > 0);
 		const median = sizes.sort((a, b) => a - b)[Math.floor(sizes.length / 2)];
-		if (median === undefined) return DEFAULT_SIZE;
-		return Math.round(Math.min(96, Math.max(20, median)));
+		const size = median ?? this.lastButtons?.size ?? DEFAULT_SIZE;
+		return Math.round(Math.min(96, Math.max(20, size)));
 	}
 
 	/** What every cat should have on today, making sure the sprites exist. */
@@ -426,13 +442,15 @@ export class Colony {
 	 * The icon span moves a little every time an app is launched or quit, and
 	 * a bed that slid sideways under a sleeping cat would wake it to walk after
 	 * it. So the layout reacts to the monitor changing and to the dock first
-	 * turning up, not to every icon coming and going.
+	 * turning up, not to every icon coming and going. Where the icons last were
+	 * counts as the dock being there, so it keeps its place when they all go.
 	 */
 	private _layout(bounds: Bounds | null, icons: readonly IconRect[]): void {
 		if (!this.props.length) return;
 		const size = this.props[0].size;
+		const span = iconSpan(icons) ?? this.lastButtons?.span ?? null;
 		const key = bounds
-			? `${bounds.roam.min}:${bounds.roam.max}:${icons.length > 0}:${size}`
+			? `${bounds.roam.min}:${bounds.roam.max}:${span !== null}:${size}`
 			: "none";
 		if (key === this._layoutKey) return;
 		this._layoutKey = key;
@@ -447,7 +465,6 @@ export class Colony {
 		// The pinned ones go exactly where they were put, and count as
 		// obstacles for the automatic ones along with the dock's icons.
 		const blocked: Span[] = [];
-		const span = iconSpan(icons);
 		if (span) blocked.push(span);
 		const automatic: Prop[] = [];
 		for (const prop of this.props) {
