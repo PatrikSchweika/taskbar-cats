@@ -7,7 +7,8 @@
  *
  * Everything QML asks of our code goes through here: {@link TickGuard.run} for
  * what a timer repeats for ever, {@link TickGuard.once} for a click, a shortcut
- * and anything else that happens now and then.
+ * and anything else that happens now and then. {@link TickGuard.start} is for
+ * making the App: if that fails, there are no cats, and it stops right away.
  */
 
 /** Failures in a row after which the cats stop. */

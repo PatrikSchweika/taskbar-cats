@@ -7,7 +7,8 @@
  * list there.
  */
 
-function at(this: unknown[], index: number): unknown {
+/** For arrays and strings alike. */
+function at(this: ArrayLike<unknown>, index: number): unknown {
 	const i = Math.trunc(index) || 0;
 	return this[i < 0 ? this.length + i : i];
 }
@@ -43,10 +44,12 @@ function add(to: object, name: string, value: unknown): void {
 export function addMissing(to: {
 	Object: ObjectConstructor;
 	Array: ArrayConstructor;
+	String: StringConstructor;
 }): void {
 	add(to.Object, "hasOwn", hasOwn);
 	add(to.Array.prototype, "at", at);
 	add(to.Array.prototype, "flatMap", flatMap);
+	add(to.String.prototype, "at", at);
 }
 
-addMissing({ Object, Array });
+addMissing({ Object, Array, String });

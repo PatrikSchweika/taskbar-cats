@@ -3,6 +3,7 @@
 //
 // Whatever calls into it from here, be it a timer, a shortcut or a click, goes
 // through the guard: guard.run() for what repeats, guard.once() for the rest.
+// guard.start() is for making the App, without which there is nothing to run.
 import QtCore
 import QtQuick
 import org.kde.kwin
@@ -226,9 +227,10 @@ Item {
 		if (!place) return
 		if (!popup) prepareSettings()
 		popup.moveTo(place)
-		app.popup.opened()
-		popup.refresh()
-		popup.show()
+		app.popup.opened(() => {
+			popup.refresh()
+			popup.show()
+		})
 	}
 
 	function toggleSettings() {

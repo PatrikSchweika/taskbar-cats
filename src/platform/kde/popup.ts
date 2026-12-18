@@ -326,12 +326,22 @@ export class PopupModel {
 		this._choice = choice;
 	}
 
-	/** It came up. */
-	opened(): void {
-		this._isOpen = true;
-		this._screen = this._choice?.screen.name ?? null;
-		// Also for what changed by itself, like the season.
-		this._changed();
+	/**
+	 * It comes up, for which `show` does what only QML can. If that fails it counts
+	 * as closed, or it could never open again once the panel is on another screen.
+	 */
+	opened(show: () => void = () => {}): void {
+		let shown = false;
+		try {
+			this._isOpen = true;
+			this._screen = this._choice?.screen.name ?? null;
+			// Also for what changed by itself, like the season.
+			this._changed();
+			show();
+			shown = true;
+		} finally {
+			if (!shown) this.closed();
+		}
 	}
 
 	/** It went away, however that came about. The page stays open behind it. */

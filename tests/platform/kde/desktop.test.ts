@@ -196,6 +196,17 @@ describe("PanelPicker", () => {
 				assert.equal(choice.bar, null);
 			});
 
+		it("goes by the shape of a short one in a corner, give or take a pixel", () => {
+			// Up from the bottom by this much, and right at the left edge.
+			const edge = (up: number, w: number, h: number) =>
+				pickOnce([dock("c", A, { x: 0, y: 720 - h - up, w, h })]).edge;
+			for (const up of [0, 0.4, 1]) {
+				assert.equal(edge(up, 80, 62), "bottom", `${up} px up, lying`);
+				assert.equal(edge(up, 62, 80), "left", `${up} px up, standing`);
+			}
+			assert.equal(edge(2, 80, 62), "left", "the left edge is nearer");
+		});
+
 		it("knows the bottom of a screen that is below another", () => {
 			const below = { name: "C", rect: { x: 0, y: 720, w: 1280, h: 720 } };
 			const screens = [A, below];

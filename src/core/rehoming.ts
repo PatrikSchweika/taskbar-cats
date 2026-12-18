@@ -60,7 +60,11 @@ export class Rehoming {
 		this._editor.undo();
 	}
 
-	/** Take the message away, and the chance to undo with it. */
+	/**
+	 * Take the message away, and the chance to undo with it. The editor is not made
+	 * to forget the cat: {@link undo} still needs it, and to adopt or rehome another
+	 * one does that anyway.
+	 */
 	drop(): void {
 		if (this._message === null) return;
 		this._cancel?.();

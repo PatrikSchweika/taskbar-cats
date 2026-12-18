@@ -114,7 +114,8 @@ containers draw with the graphics card of the computer they run on:
 - The login row is from timers in KWin, as nothing can ask it that early.
 - The debug build said 25 to 34 ms while the settings were in use. That was the
   measuring: while QML animates something, Qt runs timers once a frame. A plain
-  window that scrolls gives the same readings while KWin answers within 1 ms.
+  window that scrolls gives readings that are also over 20 ms, while KWin answers
+  within 1 ms.
 
 Not tried: a real computer, Plasma 6.7, touchscreens, touchpads, screen readers,
 and right-to-left desktops.

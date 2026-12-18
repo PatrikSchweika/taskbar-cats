@@ -889,6 +889,46 @@ describe("PopupModel", () => {
 				assert.ok(popup.place);
 			});
 
+		it("counts as open while it is being shown", () => {
+			const { app, host, popup } = setup();
+			run(app, host, desktop([A, B], [panel(A)]));
+			let shown = 0;
+			popup.opened(() => {
+				shown++;
+				assert.equal(app.dressing, true, "its previews are on their way");
+			});
+			assert.equal(shown, 1);
+			run(app, host, desktop([A, B], [panel(B)]));
+			assert.equal(popup.place, null, "it is on the other screen");
+		});
+
+		const broken = () => {
+			throw new Error("no window");
+		};
+		for (const [what, open] of [
+			["cannot be shown", ({ popup }: App) => popup.opened(broken)],
+			[
+				"cannot be told of it",
+				({ popup }: App) => {
+					popup.onChange = broken;
+					popup.opened();
+				},
+			],
+		] as const)
+			it(`is closed when the window ${what}, and opens elsewhere later`, async () => {
+				const { app, host, popup } = setup();
+				await dress(app);
+				run(app, host, desktop([A, B], [panel(A)]));
+				assert.throws(() => open(app), /no window/);
+				assert.equal(app.dressing, false, "there is nobody to see them");
+
+				popup.onChange = () => {};
+				run(app, host, desktop([A, B], [panel(B)]));
+				assert.ok(popup.place);
+				popup.opened();
+				assert.ok(popup.place, "and it stays");
+			});
+
 		it("does not mind that the cats are hidden", () => {
 			const { app, host, popup } = setup();
 			popup.opened();

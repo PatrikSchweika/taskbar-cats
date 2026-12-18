@@ -1003,8 +1003,12 @@ describe("Colony", () => {
 				const settings = makeSettings({ beds: 4 });
 				colony.sync(settings, [], makeBounds());
 				const placed = spots(colony);
+				// All of the bed, which is 48 px wide.
 				for (const x of placed)
-					assert.ok(x < 400 || x > 800, `a bed at ${x} is on the icons`);
+					assert.ok(
+						x + 24 <= 400 || x - 24 >= 800,
+						`a bed at ${x} is on the icons`,
+					);
 
 				const icons = [makeIcon(100), makeIcon(152)];
 				colony.update(1 / 30, makeWorld({ icons }), settings);

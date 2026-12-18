@@ -126,15 +126,130 @@ export function placeModule(
 	};
 }
 
+// -- reading a script -------------------------------------------------------
+
+/**
+ * A piece of a script. Each `${}` in a template ends one text, which has the
+ * `${` in it, and starts another, which has the `}`.
+ */
+interface Piece {
+	kind: "code" | "comment" | "text";
+	text: string;
+}
+
+const SPACE = /\s+/y;
+const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/y;
+const WORD = /[\p{ID_Continue}$]+/uy;
+const NUMBER = /\d[\w.]*/y;
+const STRING = /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/y;
+const REGEXP = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/\w*/y;
+/** Of a template, from its start or a `}` up to its end or the next `${`. */
+const TEMPLATE = /[`}](?:\\[\s\S]|\$(?!\{)|[^`\\$])*(?:`|\$\{)/y;
+
+const CLOSING: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+/** Words that a value follows, so that a `/` after one is no division. */
+const BEFORE_VALUE =
+	/^(?:return|typeof|case|do|else|in|instanceof|new|delete|void|throw|yield|await)$/;
+/** After the brackets that follow one of these, a statement begins. */
+const BEFORE_STATEMENT = /^(?:if|while|for|with)$/;
+
+/**
+ * Tell code from comments and texts: strings, templates, regular expressions.
+ * This goes for QML as well.
+ *
+ * Throws at anything it is not sure of, as a `/` after a `}`, and at brackets
+ * that do not match. What the checks below miss would crash KWin, so they must
+ * never guess.
+ */
+function piecesOf(js: string): Piece[] {
+	const pieces: Piece[] = [];
+	let at = 0;
+	/** The last word or sign before here. `""` at the start. */
+	let last = "";
+	/** The brackets that are open. `word` is what stood before each. */
+	const open: { char: string; at: number; word: string }[] = [];
+
+	const fail = (what: string, where = at): never => {
+		throw new Error(`line ${js.slice(0, where).split("\n").length}: ${what}`);
+	};
+	const next = (pattern: RegExp): string => {
+		pattern.lastIndex = at;
+		return pattern.exec(js)?.[0] ?? "";
+	};
+	const add = (kind: Piece["kind"], text: string): void => {
+		const before = pieces.at(-1);
+		if (kind === "code" && before?.kind === "code") before.text += text;
+		else pieces.push({ kind, text });
+		at += text.length;
+	};
+	const addText = (pattern: RegExp, what: string): void => {
+		const text = next(pattern) || fail(`this ${what} does not end`);
+		if (text.endsWith("${")) open.push({ char: "${", at, word: "" });
+		// After `${` a value follows, and after any other text it does not.
+		last = text.endsWith("${") ? "(" : "a";
+		add("text", text);
+	};
+
+	while (at < js.length) {
+		const char = js[at];
+		const space = next(SPACE);
+		if (space) {
+			add("code", space);
+		} else if (char === '"' || char === "'") {
+			addText(STRING, "text");
+		} else if (char === "`") {
+			addText(TEMPLATE, "text");
+		} else if (js.startsWith("/*", at) || js.startsWith("//", at)) {
+			add("comment", next(COMMENT) || fail("this comment does not end"));
+		} else if (char === "/" && (last === "}" || last === "of")) {
+			fail("is this / a division?");
+		} else if (char === "/" && !endsValue(last)) {
+			addText(REGEXP, "regular expression");
+		} else if (char in CLOSING) {
+			open.push({ char, at, word: last });
+			last = char;
+			add("code", char);
+		} else if (")]}".includes(char)) {
+			const start = open.pop();
+			if (start?.char === "${" && char === "}") {
+				addText(TEMPLATE, "text");
+				continue;
+			}
+			if (!start || CLOSING[start.char] !== char)
+				fail(`this ${char} closes nothing`);
+			last = BEFORE_STATEMENT.test(start?.word ?? "") ? ";" : char;
+			add("code", char);
+		} else {
+			const word = next(NUMBER) || next(WORD);
+			// What follows a dot is a name, also when it looks like a keyword.
+			const name = word && last === "." ? "a" : word;
+			const twice = js.startsWith("++", at) || js.startsWith("--", at);
+			last = name || (twice ? "a" : char);
+			add("code", word || (twice ? char + char : char));
+		}
+	}
+	const left = open.pop();
+	if (left) fail(`this ${left.char} is never closed`, left.at);
+	return pieces;
+}
+
+/** Whether a value ends with this word or sign: then a `/` divides it. */
+function endsValue(last: string): boolean {
+	if (last === ")" || last === "]") return true;
+	return /^[\p{ID_Continue}$]/u.test(last) && !BEFORE_VALUE.test(last);
+}
+
 // -- what Qt lacks ----------------------------------------------------------
 
 /**
- * Built-ins that Qt 6.12's JavaScript engine does not have, found by asking it.
+ * Built-ins that Qt's JavaScript engine does not have, found by asking it: in
+ * Qt 6.12.1 from Fedora 45, and in Qt 6.10.2 from the current Kubuntu LTS. Both
+ * lack the same ones.
  *
  * A leading dot is a method of any object, a trailing bracket a call. Methods
  * are told apart by name alone, which has two sides to it: a method of ours
- * must not have one of these names, and `at` passes for strings and typed
- * arrays too, though only arrays get it from polyfills.ts.
+ * must not have one of these names, and `at` passes for typed arrays too, though
+ * only arrays and strings get it from polyfills.ts.
  */
 const MISSING = [
 	"Object.fromEntries",
@@ -147,6 +262,7 @@ const MISSING = [
 	"Promise.withResolvers",
 	"RegExp.escape",
 	"Symbol.asyncIterator",
+	"Symbol.matchAll",
 	".flat(",
 	".findLast(",
 	".findLastIndex(",
@@ -158,6 +274,8 @@ const MISSING = [
 	".replaceAll(",
 	".trimStart(",
 	".trimEnd(",
+	".trimLeft(",
+	".trimRight(",
 	".isWellFormed(",
 	".toWellFormed(",
 	".finally(",
@@ -184,6 +302,8 @@ const MISSING = [
 	"crypto",
 	"Intl",
 	"BigInt",
+	"BigInt64Array",
+	"BigUint64Array",
 	"WeakRef",
 	"FinalizationRegistry",
 	"TextEncoder",
@@ -205,24 +325,6 @@ function usageOf(name: string): RegExp {
 const USAGES = MISSING.map((name) => ({ name, usage: usageOf(name) }));
 
 /**
- * Comments, and everything that may hold `//` or a quote without starting one:
- * strings, templates (with one more inside, at most) and regular expressions,
- * which are told from a division by what stands before them.
- */
-const COMMENT_OR_TEXT = new RegExp(
-	[
-		/(?<comment>\/\*[\s\S]*?\*\/|\/\/[^\n]*)/,
-		/"(?:\\[\s\S]|[^"\\\n])*"/,
-		/'(?:\\[\s\S]|[^'\\\n])*'/,
-		/`(?:\\[\s\S]|\$\{(?:[^{}`]|`(?:\\[\s\S]|[^`\\])*`|\{[^{}]*\})*\}|[^`\\])*`/,
-		/(?<=(?:^|[(,=:[!&|?{};+\-*%~^<>]|\b(?:return|typeof|case))\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//,
-	]
-		.map((part) => part.source)
-		.join("|"),
-	"g",
-);
-
-/**
  * Every built-in the script uses that Qt lacks and polyfills.ts does not add.
  *
  * TypeScript cannot say: its idea of what exists is a whole year of the
@@ -230,27 +332,25 @@ const COMMENT_OR_TEXT = new RegExp(
  * would load and then fail on the user's desktop, at the first such call.
  */
 export function missingBuiltins(js: string): string[] {
-	const code = js.replace(COMMENT_OR_TEXT, (text, comment?: string) =>
-		comment === undefined ? text : " ",
-	);
+	const code = piecesOf(js)
+		.map(({ kind, text }) => (kind === "comment" ? " " : text))
+		.join("");
 	return USAGES.filter(({ usage }) => usage.test(code)).map(({ name }) => name);
 }
 
 // -- what Qt gets wrong -----------------------------------------------------
 
-/** What a template has in a `${}`, as COMMENT_OR_TEXT reads one. */
-const HOLE = /\\[\s\S]|\$\{((?:[^{}`]|`(?:\\[\s\S]|[^`\\])*`|\{[^{}]*\})*)\}/g;
-
 /** Only the code, which includes what templates have in their `${}`. */
-function withoutText(js: string): string {
-	return js.replace(COMMENT_OR_TEXT, (text, comment?: string) => {
-		if (comment !== undefined) return " ";
-		if (!text.startsWith("`")) return '""';
-		const code = [...text.matchAll(HOLE)].flatMap(([, hole]) =>
-			hole === undefined ? [] : [`(${withoutText(hole)})`],
-		);
-		return `(${['""', ...code].join(", ")})`;
-	});
+export function withoutText(js: string): string {
+	return piecesOf(js)
+		.map(({ kind, text }) => {
+			if (kind === "code") return text;
+			if (kind === "comment") return " ";
+			// A template becomes a list in brackets: a text, and what is in each `${}`.
+			if (text.startsWith("}")) return text.endsWith("${") ? "), (" : "))";
+			return text.endsWith("${") ? '("", (' : '""';
+		})
+		.join("");
 }
 
 /**
@@ -381,30 +481,48 @@ function packageVersion(): string {
 
 // -- build ------------------------------------------------------------------
 
-/** Everything that would only show once KWin loads the script, as messages. */
-function problems(): string[] {
+/** What Qt cannot run in one file. Throws when that cannot be told. */
+function problemsIn(js: string): string[] {
+	const found = missingBuiltins(js).map(
+		(name) => `uses ${name}, which Qt does not have`,
+	);
+	if (usesGenerators(js))
+		found.push(
+			"has a generator or an async function, with which Qt 6.10 crashes",
+		);
+	for (const parameters of brokenParameters(js))
+		found.push(
+			`takes two parameters apart in ${parameters}, which Qt 6.10 gets wrong`,
+		);
+	return found;
+}
+
+/**
+ * Everything that would only show once KWin loads the script, as messages.
+ *
+ * @param ui the folder with the modules and the QML.
+ */
+export function problems(ui: string): string[] {
 	const found: string[] = [];
-	const modules = filesUnder(UI, ".mjs");
-	for (const file of [...modules, ...filesUnder(UI, ".qml")]) {
-		const js = readFileSync(join(UI, file), "utf8");
-		for (const name of missingBuiltins(js))
-			found.push(`${file} uses ${name}, which Qt does not have`);
-		if (usesGenerators(js))
+	const modules = filesUnder(ui, ".mjs");
+	for (const file of [...modules, ...filesUnder(ui, ".qml")]) {
+		try {
 			found.push(
-				`${file} has a generator or an async function, with which Qt 6.10 crashes`,
+				...problemsIn(readFileSync(join(ui, file), "utf8")).map(
+					(problem) => `${file} ${problem}`,
+				),
 			);
-		for (const parameters of brokenParameters(js))
-			found.push(
-				`${file} takes two parameters apart in ${parameters}, which Qt 6.10 gets wrong`,
-			);
+		} catch (e) {
+			found.push(`${file} cannot be checked, ${(e as Error).message}`);
+		}
 	}
 
 	for (const file of modules)
-		for (const target of importsOf(readFileSync(join(UI, file), "utf8")))
-			if (!existsSync(join(UI, dirname(file), target)))
+		for (const target of importsOf(readFileSync(join(ui, file), "utf8")))
+			if (!existsSync(join(ui, dirname(file), target)))
 				found.push(`${file} imports ${target}, which is not in the package`);
 
-	const first = firstImport(readFileSync(join(UI, ENTRY), "utf8"));
+	const first = firstImport(readFileSync(join(ui, ENTRY), "utf8"));
 	if (first !== POLYFILLS)
 		found.push(`${ENTRY} has to import ${POLYFILLS} first, not ${first}`);
 	return found;
@@ -444,7 +562,7 @@ function build(flags: Flags): void {
 		`${JSON.stringify(kdeMetadata(metadata, version), null, 2)}\n`,
 	);
 
-	const found = problems();
+	const found = problems(UI);
 	if (found.length) die(`the script would not run:\n  ${found.join("\n  ")}`);
 	console.log("build: ok -> build-kde/");
 }

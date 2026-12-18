@@ -65,7 +65,10 @@ const TITLED = 1.5;
 
 /** A panel this many times longer than thick shows which way it runs. */
 const LONG = 2;
-/** A panel that is less than this off, in px, has not moved. */
+/**
+ * Up to this many px count for nothing: a panel that is that far off has not
+ * moved, and two edges whose distances differ by that are as near.
+ */
 const SAME = 1;
 
 export type Edge = "bottom" | "top" | "left" | "right";
@@ -131,8 +134,8 @@ function edgeOf(panel: Rect, gaps: Record<Edge, number>): Edge {
 	const endGap = Math.min(gaps.top, gaps.bottom);
 	const sideGap = Math.min(gaps.left, gaps.right);
 	let lying = w > h;
-	if (w < h * LONG && h < w * LONG && endGap !== sideGap)
-		lying = endGap < sideGap;
+	const isShort = w < h * LONG && h < w * LONG;
+	if (isShort && Math.abs(endGap - sideGap) > SAME) lying = endGap < sideGap;
 	if (lying) return gaps.bottom < gaps.top ? "bottom" : "top";
 	return gaps.right < gaps.left ? "right" : "left";
 }

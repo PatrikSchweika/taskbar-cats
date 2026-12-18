@@ -44,7 +44,8 @@ export const ACTIVE_INTERVAL_MS = 33; // ~30Hz while anything is happening
 export const DROWSY_INTERVAL_MS = 250; // when every cat is asleep or the dock is gone
 const POINTER_EPS = 2; // px of jitter that does not count as movement
 const SEASON_CHECK = 60; // seconds between looks at the calendar
-const DEFAULT_SIZE = 40; // used only until the dock can be measured
+// Used until the dock can be measured, unless the platform remembers a size.
+const DEFAULT_SIZE = 40;
 
 /** How far the cats may walk, and where the floor is. */
 export interface Bounds {
@@ -277,7 +278,8 @@ export class Colony {
 	 * The dock often does not exist yet when we start — on GNOME extension load
 	 * order is not guaranteed, on Windows the taskbar may not have been read
 	 * yet — so this is recomputed from the icons we already measured each tick,
-	 * rather than once at startup.
+	 * rather than once at startup. Until there are icons it is the size in
+	 * {@link lastButtons}, where a platform sets that, and else a fixed one.
 	 */
 	sizeFor(icons: readonly IconRect[]): number {
 		// Match the dock's *logical* icon size. Using the measured on-screen

@@ -336,7 +336,7 @@ jobs:
             row 'windows-arm64-setup[.]exe$' 'Windows on ARM' 'The same installer built for ARM64. It does not update itself — the x64 one, which Windows runs under emulation, does.'
             row 'windows-arm64-portable[.]zip$' 'Windows on ARM' 'The portable build for ARM64. No updates either.'
             row 'gnome-shell-extension[.]zip$' 'Linux, GNOME Shell' 'The extension. `gnome-extensions install --force <file>`, then restart the shell.'
-            row 'kde-plasma[.]kwinscript$' 'Linux, KDE Plasma 6' 'The KWin script. In System Settings open Window Management > KWin Scripts, choose *Install from File*, then tick Taskbar Cats.'
+            row 'kde-plasma[.]kwinscript$' 'Linux, KDE Plasma 6' 'The KWin script. In System Settings open Window Management > KWin Scripts, choose *Install from File*, tick Taskbar Cats and click Apply. To update, install the new file the same way, then log out and back in.'
             printf '| `latest.yml`, `*.blockmap` | Windows | **Not downloads.** An installed Windows app reads latest.yml to find the next release, and the blockmap beside an installer lets it fetch only the parts that changed. |\n'
             printf '\n%s\n' "$body"
           } > notes.md

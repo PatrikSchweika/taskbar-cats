@@ -128,7 +128,8 @@ If your computer logs you in by itself, there is no login screen, and the cats
 load again. Then start it without a desktop, this one time:
 
 1. Switch it on and open the boot menu. Hold <kbd>Shift</kbd> while it starts, or
-   press <kbd>Esc</kbd> a few times. On Fedora <kbd>F8</kbd> works as well.
+   press <kbd>Esc</kbd> until the menu shows, then stop: one more may take you from
+   the menu to a command prompt. On Fedora <kbd>F8</kbd> works as well.
 2. Press <kbd>E</kbd> on the first entry. Go to the end of the line that begins
    with `linux` and add a space and `systemd.unit=multi-user.target`.
 3. Press <kbd>Ctrl</kbd>+<kbd>X</kbd>, and log in on the text screen.

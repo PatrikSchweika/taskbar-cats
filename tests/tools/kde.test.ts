@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -23,6 +24,7 @@ import {
 	packageProblems,
 	parseFlags,
 	placeModule,
+	problems,
 	rewriteImports,
 	usesGenerators,
 } from "../../tools/kde.ts";
@@ -30,6 +32,34 @@ import { zipArchive } from "../../tools/zip.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CATS = join(ROOT, "src", "assets", "cats");
+
+/** What a template has in a `${}`, spelled so that this file has no such text. */
+function hole(code: string): string {
+	return `$\{${code}}`;
+}
+
+/**
+ * A template with something in its `${}` that hides where that ends, and then
+ * `code`: first behind the template, and then inside of it.
+ */
+function behind(code: string): string[] {
+	return [
+		"f({ a: { b: { c: 1 } } })",
+		'f("}")',
+		"f('{')",
+		'f("`")',
+		"f(/* } ` */ 1)",
+		"f(1 // } ` '\n)",
+		"f({ a: { b: `//` } })",
+		"f(/[}`]/)",
+		"f(/[{]/)",
+		"f(/\\}/g, a / b)",
+		`f(\`${hole(`g({ a: { b: \`${hole('"}"')}\` } })`)}\`)`,
+	].flatMap((hiding) => [
+		`const x = \`a ${hole(hiding)} b\`; ${code};`,
+		`const x = \`a ${hole(`${hiding}, ${code}`)} b\`;`,
+	]);
+}
 
 /** Load a generated module, which imports nothing, without writing it anywhere. */
 function load(js: string): Promise<Record<string, unknown>> {
@@ -142,9 +172,16 @@ describe("missingBuiltins", () => {
 			["x.with(0, 1)", ".with("],
 			["setTimeout(f, 1)", "setTimeout("],
 			["x.flat()", ".flat("],
+			["x.trimLeft()", ".trimLeft("],
+			["new BigInt64Array(1)", "BigInt64Array"],
 			["globalThis.x", "globalThis"],
 		] as const)
 			assert.deepEqual(missingBuiltins(js), [name], js);
+	});
+
+	it("names what it finds behind anything in a template", () => {
+		for (const js of behind("a.toSorted()"))
+			assert.deepEqual(missingBuiltins(js), [".toSorted("], js);
 	});
 
 	it("names each one once, however often it is used", () => {
@@ -211,6 +248,11 @@ describe("brokenParameters", () => {
 			assert.deepEqual(brokenParameters(js), [found], js);
 	});
 
+	it("names one behind anything in a template", () => {
+		for (const js of behind("f(({ a }, [b]) => a)"))
+			assert.deepEqual(brokenParameters(js), ["({ a }, [b])"], js);
+	});
+
 	it("accepts one, and calls that are given several objects", () => {
 		for (const js of [
 			"move(x, { a, b: [c, d] }, y) { return a; }",
@@ -253,6 +295,11 @@ describe("usesGenerators", () => {
 			assert.equal(usesGenerators(js), true, js);
 	});
 
+	it("finds one behind anything in a template", () => {
+		for (const js of behind("f(function* () {})"))
+			assert.equal(usesGenerators(js), true, js);
+	});
+
 	it("takes no notice of the word elsewhere", () => {
 		for (const js of [
 			"// cats yield to the one that sleeps\nconst a = 1;",
@@ -263,6 +310,122 @@ describe("usesGenerators", () => {
 			"function f() { return 1 * 2; }",
 		])
 			assert.equal(usesGenerators(js), false, js);
+	});
+});
+
+describe("a script that cannot be read", () => {
+	const checks = { missingBuiltins, brokenParameters, usesGenerators };
+
+	it("stops each of the checks, and says where", () => {
+		for (const [js, why] of [
+			["const a = 1;\nconst b = `x", "line 2: this text does not end"],
+			["const a = `x" + "$" + "{b`;", "line 1: this text does not end"],
+			['const a = "x;\n', "line 1: this text does not end"],
+			["a();\n\n/* b", "line 3: this comment does not end"],
+			["const a = /x;\n", "line 1: this regular expression does not end"],
+			["if (a) { b();", "line 1: this { is never closed"],
+			["f(a];", "line 1: this ] closes nothing"],
+			["f(a));", "line 1: this ) closes nothing"],
+			// After a block it would be a regular expression, and after an object a
+			// division. Taken for the wrong one, it may hide what comes after it.
+			["if (a) {}\n/`/.test(b);", "line 2: is this / a division?"],
+		] as const)
+			for (const [name, check] of Object.entries(checks))
+				assert.throws(() => check(js), { message: why }, `${name}: ${js}`);
+	});
+
+	it("is not one with a division or a regular expression in any usual place", () => {
+		for (const js of [
+			"const a = b / c; const d = '/';",
+			"const a = (b) / c; const d = e[0] / f; // '",
+			"const a = 4 / 2 / 1; const b = 1.5 / 2; // '",
+			"a++ / 2; // '",
+			"const a = b.return / 2; // '",
+			"const a = `1` / `2`; const b = '1' / '2'; // '",
+			"if (a) /'/.test(b);",
+			"while (a(b)) /'/.test(b);",
+			"return /'/.test(b);",
+			"const a = b && /'/.test(c) ? /\"/ : [/`/, /[/'\\]]/gu];",
+			"const a = (b) => /'/.test(b);",
+			"const a = { b: /'/ };",
+			"readonly property string a: /'/.test(b) ? '' : `c`",
+		])
+			for (const [name, check] of Object.entries(checks))
+				assert.doesNotThrow(() => check(js), `${name}: ${js}`);
+	});
+});
+
+describe("problems", () => {
+	const folder = mkdtempSync(join(tmpdir(), "taskbar-cats-kde-"));
+	after(() => rmSync(folder, { recursive: true, force: true }));
+
+	/** A small script that runs, with some of its files changed. */
+	function found(changes: Record<string, string> = {}): string[] {
+		rmSync(folder, { recursive: true, force: true });
+		const files = {
+			"kde.mjs":
+				'import "./polyfills.mjs";\nimport { a } from "./core/a.mjs";\n',
+			"polyfills.mjs": "export {};\n",
+			"core/a.mjs": 'export { b } from "./b.mjs";\n',
+			"core/b.mjs": "export const b = [1].at(0);\n",
+			"Cats.qml": 'import QtQuick\nimport "kde.mjs" as Kde\nItem {}\n',
+			...changes,
+		};
+		for (const [file, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(folder, file)), { recursive: true });
+			writeFileSync(join(folder, file), text);
+		}
+		return problems(folder);
+	}
+
+	it("finds none in a script that runs", () => {
+		assert.deepEqual(found(), []);
+	});
+
+	it("names the file and what is wrong in it, in modules and in QML", () => {
+		for (const file of ["core/b.mjs", "Cats.qml"]) {
+			assert.deepEqual(found({ [file]: "const a = b.toSorted()" }), [
+				`${file} uses .toSorted(, which Qt does not have`,
+			]);
+			assert.deepEqual(found({ [file]: "function* f() { yield 1 }" }), [
+				`${file} has a generator or an async function, with which Qt 6.10 crashes`,
+			]);
+			assert.deepEqual(found({ [file]: "f(({ a }, { b }) => a)" }), [
+				`${file} takes two parameters apart in ({ a }, { b }), which Qt 6.10 gets wrong`,
+			]);
+		}
+	});
+
+	it("does not pass a file it cannot read", () => {
+		for (const file of ["core/b.mjs", "Cats.qml"])
+			assert.deepEqual(found({ [file]: "f()\nconst a = `b" }), [
+				`${file} cannot be checked, line 2: this text does not end`,
+			]);
+	});
+
+	it("names an import that is not in the package", () => {
+		assert.deepEqual(found({ "core/a.mjs": 'import "./c.mjs";' }), [
+			"core/a.mjs imports ./c.mjs, which is not in the package",
+		]);
+	});
+
+	it("wants the polyfills to run first", () => {
+		assert.deepEqual(
+			found({
+				"kde.mjs": 'import "./core/a.mjs";\nimport "./polyfills.mjs";\n',
+			}),
+			["kde.mjs has to import ./polyfills.mjs first, not ./core/a.mjs"],
+		);
+	});
+
+	it("names everything at once", () => {
+		assert.equal(
+			found({
+				"core/b.mjs": "structuredClone(a); globalThis.b = 1;",
+				"Cats.qml": "`",
+			}).length,
+			3,
+		);
 	});
 });
 

@@ -4,22 +4,24 @@ import { type Context, createContext, runInContext } from "node:vm";
 
 import { addMissing } from "../../../src/platform/kde/polyfills.ts";
 
-/** The Object and Array of a world of its own, so the tests' own stay as they are. */
+/** Those of a world of its own, so the tests' own stay as they are. */
 function builtins(context: Context): {
 	Object: ObjectConstructor;
 	Array: ArrayConstructor;
+	String: StringConstructor;
 } {
-	return runInContext("({ Object, Array })", context);
+	return runInContext("({ Object, Array, String })", context);
 }
 
-/** An engine without the three, as Qt's is, after addMissing has been at it. */
+/** An engine without the four, as Qt's is, after addMissing has been at it. */
 function patchedQt(): Context {
 	const context = createContext();
 	runInContext(
-		"delete Object.hasOwn; delete Array.prototype.at; delete Array.prototype.flatMap;",
+		"delete Object.hasOwn; delete Array.prototype.at; delete Array.prototype.flatMap; delete String.prototype.at;",
 		context,
 	);
 	assert.equal(runInContext("typeof [].at", context), "undefined");
+	assert.equal(runInContext("typeof ''.at", context), "undefined");
 	addMissing(builtins(context));
 	return context;
 }
@@ -42,6 +44,16 @@ describe("addMissing", () => {
 		assert.equal(result("[1, 2].at(1.7)"), 2);
 		assert.equal(result("[1, 2].at(-0.5)"), 1);
 		assert.equal(result("[1, 2].at(NaN)"), 1);
+	});
+
+	it("adds String.prototype.at", () => {
+		assert.equal(result('"cat".at(-1)'), "t");
+		assert.equal(result('"cat".at(0)'), "c");
+		assert.equal(result('"cat".at(1.7)'), "a");
+		assert.equal(result('"cat".at(NaN)'), "c");
+		assert.equal(result('"cat".at(3)'), undefined);
+		assert.equal(result('"cat".at(-4)'), undefined);
+		assert.equal(result('"".at(0)'), undefined);
 	});
 
 	it("adds Array.prototype.flatMap", () => {
@@ -82,9 +94,16 @@ describe("addMissing", () => {
 
 	it("leaves the engine's own alone where it has them", () => {
 		const context = createContext();
-		const { Object: O, Array: A } = builtins(context);
-		const own = [O.hasOwn, A.prototype.at, A.prototype.flatMap];
-		addMissing({ Object: O, Array: A });
-		assert.deepEqual([O.hasOwn, A.prototype.at, A.prototype.flatMap], own);
+		const all = builtins(context);
+		const { Object: O, Array: A, String: S } = all;
+		const now = () => [
+			O.hasOwn,
+			A.prototype.at,
+			A.prototype.flatMap,
+			S.prototype.at,
+		];
+		const own = now();
+		addMissing(all);
+		assert.deepEqual(now(), own);
 	});
 });
