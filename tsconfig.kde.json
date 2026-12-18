@@ -1,0 +1,22 @@
+{
+	// The KDE Plasma backend: the shared core plus the KWin script.
+	//
+	// Qt's JavaScript engine stops at ES2016, so newer syntax is compiled away.
+	// The built-ins are another matter, as TypeScript never replaces those: the
+	// lib says what the code may use, src/platform/kde/polyfills.ts adds what Qt
+	// lacks of it, and tools/kde.ts stops the build at anything left over.
+	//
+	// No types at all: neither Node's, nor the DOM's, nor GNOME's globals exist
+	// inside KWin.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"target": "ES2016",
+		"outDir": "build-kde/compiled",
+		"lib": ["ES2022"],
+		"types": []
+	},
+	"include": ["src/core/**/*.ts", "src/platform/kde/**/*.ts"],
+	// Stated because the root config's list, which would otherwise be inherited,
+	// leaves this backend out.
+	"exclude": []
+}

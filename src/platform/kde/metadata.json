@@ -1,0 +1,10 @@
+{
+	"KPackageStructure": "KWin/Script",
+	"X-Plasma-API": "declarativescript",
+	"X-Plasma-MainScript": "ui/main.qml",
+	"KPlugin": {
+		"Id": "taskbar-cats",
+		"Name": "Taskbar Cats",
+		"License": "MIT"
+	}
+}
