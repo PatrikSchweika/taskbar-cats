@@ -47,12 +47,15 @@ export interface CatRow {
 	look: string;
 }
 
+type Arranges = Pick<App, "arranging" | "setArranging">;
+
 export class PopupModel {
 	/** Called whenever {@link revision} has gone up. */
 	onChange: () => void = () => {};
 	/** For what needs no more than it has. The rest is below. */
 	readonly editor: CatEditor;
 
+	private readonly _app: Arranges;
 	private readonly _store: SettingsStore;
 	private readonly _now: () => number;
 	private readonly _queue: WorkQueue;
@@ -75,7 +78,12 @@ export class PopupModel {
 	private _screen: string | null = null;
 
 	/** @param queue the one the cats on the panel are dressed with. */
-	constructor(app: Pick<App, "store">, host: Host, queue: WorkQueue) {
+	constructor(
+		app: Pick<App, "store"> & Arranges,
+		host: Host,
+		queue: WorkQueue,
+	) {
+		this._app = app;
 		this._store = app.store;
 		this._now = host.now;
 		this._queue = queue;
@@ -145,6 +153,26 @@ export class PopupModel {
 
 	release(): void {
 		this._store.release();
+	}
+
+	// -- arranging ------------------------------------------------------------
+
+	get arranging(): boolean {
+		return this._app.arranging;
+	}
+
+	/**
+	 * Start dragging the furniture about on the panel. The popup is in the way of
+	 * that and has to close. @returns false when there is nothing to drag it on.
+	 */
+	arrange(): boolean {
+		this._app.setArranging(true);
+		return this.arranging;
+	}
+
+	/** Told when it starts or ends, however that came about. */
+	arrangingChanged(): void {
+		this._changed();
 	}
 
 	// -- the cats -------------------------------------------------------------

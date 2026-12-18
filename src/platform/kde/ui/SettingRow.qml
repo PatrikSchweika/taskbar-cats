@@ -143,7 +143,11 @@ RowLayout {
 
 		QQC.Button {
 			text: "Arrange on screen…"
-			enabled: false
+			enabled: { entry.popup.revision; return !entry.popup.model.arranging }
+			onClicked: entry.popup.act("arranging the furniture", () => {
+				// The popup lies over the place where that is done.
+				if (entry.popup.model.arrange()) entry.popup.close()
+			})
 		}
 	}
 }

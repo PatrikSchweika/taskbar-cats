@@ -35,9 +35,22 @@ Platform.SystemTrayIcon {
 			onTriggered: tray.cats.guard.once("hiding or showing the cats", tray.cats.toggle)
 		}
 		Platform.MenuItem {
+			id: arrange
+
 			text: "Arrange furniture"
 			checkable: true
-			enabled: false
+			checked: tray.cats.arranging
+			onTriggered: tray.cats.guard.once("arranging the furniture", () => {
+				// The click has ticked it, though it may not start, or fail to. Not at
+				// once: Plasma has a menu of its own, and Qt tells it of no change that
+				// is undone in the same go.
+				Qt.callLater(arrange.follow)
+				tray.cats.arrange(!tray.cats.arranging)
+			})
+
+			function follow() {
+				checked = Qt.binding(() => tray.cats.arranging)
+			}
 		}
 		Platform.MenuSeparator {}
 		Platform.MenuItem {

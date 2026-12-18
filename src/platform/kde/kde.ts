@@ -9,6 +9,7 @@ import { App, type Host } from "./app.js";
 import { manifest, svgs } from "./assets.js";
 import { CROWD, FAULT } from "./build.js";
 
+export { ARRANGE_HINT } from "../../core/arrange.js";
 export { CAT_SIZE_MAX, CAT_SIZE_MIN, NAME_MAX } from "../../core/cats.js";
 export { isColour } from "../../core/coat.js";
 export { ACTIVE_INTERVAL_MS } from "../../core/colony.js";
@@ -16,6 +17,7 @@ export { AUTO_POSITION } from "../../core/config.js";
 export { FULL_HOUSE, LAST_CAT } from "../../core/rehoming.js";
 export { PREVIEW_FRAME_MS } from "../../core/sprites.js";
 export { Alarms } from "./alarms.js";
+export { toolbarPlace } from "./arranging.js";
 export { DEBUG, VERSION } from "./build.js";
 export { follow, toHex, toHsv } from "./colour.js";
 export { TickGuard } from "./guard.js";

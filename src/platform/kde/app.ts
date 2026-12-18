@@ -10,6 +10,7 @@ import { MAX_CATS } from "../../core/cats.js";
 import { FURS, TAILS } from "../../core/coat.js";
 import {
 	ACTIVE_INTERVAL_MS,
+	type Bounds,
 	boundsOfMonitor,
 	Colony,
 	DROWSY_INTERVAL_MS,
@@ -22,6 +23,11 @@ import type { After } from "../../core/rehoming.js";
 import { stripHeight } from "../../core/strip.js";
 import { TEMPERAMENTS } from "../../core/temperament.js";
 import type { Rect } from "../../core/types.js";
+import {
+	ARRANGING_INTERVAL_MS,
+	ArrangeMode,
+	type Arranging,
+} from "./arranging.js";
 import {
 	type Choice,
 	type DesktopFacts,
@@ -63,6 +69,8 @@ export interface Scene {
 	interval: number;
 	/** Where the window the cats are drawn in has to be, across all screens. */
 	strip: Rect;
+	/** Null while nobody is arranging the furniture. */
+	arranging: Arranging | null;
 }
 
 export class App {
@@ -79,6 +87,7 @@ export class App {
 	private readonly _sprites: Sprites;
 	private readonly _picker = new PanelPicker();
 	private readonly _pointer = new PointerTracker();
+	private readonly _arrange: ArrangeMode;
 	private _strip: Rect = { x: 0, y: 0, w: 0, h: 0 };
 	/**
 	 * The colony has the settings as they are now. Not before the first tick that
@@ -129,7 +138,46 @@ export class App {
 				new SpeckView(host.make("flake", "snow"), look),
 			now: () => new Date(host.now()),
 		});
+		this._arrange = new ArrangeMode(this.colony, this.store, host.now, () =>
+			this.popup.arrangingChanged(),
+		);
 	}
+
+	// -- arranging the furniture ----------------------------------------------
+
+	get arranging(): boolean {
+		return this._arrange.on;
+	}
+
+	/** Ends by itself as well. Does not start while the cats are not shown. */
+	setArranging(on: boolean): void {
+		if (!on) this._arrange.stop();
+		else if (this._movedAt !== null && !this.hidden) this._arrange.start();
+	}
+
+	/** The mouse went down on the handle, at this of KWin's positions. */
+	press(x: number, y: number): void {
+		const at = { x: x - this._strip.x, y: y - this._strip.y };
+		this._arrange.press(at, this._bounds);
+	}
+
+	release(): void {
+		// The colony has yet to hear of a change. The piece may be gone with it.
+		if (!this._synced) this._arrange.drop();
+		this._arrange.release(this._bounds);
+	}
+
+	/** The mouse was taken away in the middle of it: the piece goes back. */
+	cancelPress(): void {
+		this._arrange.drop();
+	}
+
+	/** Give every piece of furniture back to automatic placement. */
+	resetAll(): void {
+		this._arrange.resetAll();
+	}
+
+	// -- the tick -------------------------------------------------------------
 
 	/** Whether {@link compose} has work to do. */
 	get dressing(): boolean {
@@ -151,11 +199,17 @@ export class App {
 		// Read even while hidden, so the picker sees every change there is.
 		const choice = this._picker.pick(facts);
 		this.popup.see(choice);
-		if (choice) this._strip = stripOf(choice);
+		if (choice) this._moveStrip(stripOf(choice));
 		const strip = this._strip;
 		if (!choice || this.hidden || mustHide(choice, facts)) {
 			this._movedAt = null;
-			return { visible: false, interval: DROWSY_INTERVAL_MS, strip };
+			this._arrange.stop();
+			return {
+				visible: false,
+				interval: DROWSY_INTERVAL_MS,
+				strip,
+				arranging: null,
+			};
 		}
 
 		const now = this._host.now();
@@ -163,31 +217,48 @@ export class App {
 		const elapsed = (now - (this._movedAt ?? now)) / 1000;
 		const dt = Math.min(MAX_DT, Math.max(MIN_DT, elapsed));
 		this._movedAt = now;
-		this._move(now, dt, choice, facts.pointer);
+		const arranging = this._move(now, dt, choice, facts);
+		const interval = this.colony.allAsleep()
+			? DROWSY_INTERVAL_MS
+			: ACTIVE_INTERVAL_MS;
 		return {
 			visible: true,
-			interval: this.colony.allAsleep()
-				? DROWSY_INTERVAL_MS
-				: ACTIVE_INTERVAL_MS,
+			interval: arranging ? ARRANGING_INTERVAL_MS : interval,
 			strip,
+			arranging,
 		};
 	}
 
 	destroy(): void {
 		// First, as it stores what a slider that is still held has changed.
 		this.popup.destroy();
+		this._arrange.stop();
 		this.colony.destroy();
 		this._sprites.destroy();
 		this._queue.clear();
+	}
+
+	private get _bounds(): Bounds {
+		const { w, h } = this._strip;
+		return boundsOfMonitor({ x: 0, y: 0, w, h });
+	}
+
+	private _moveStrip(strip: Rect): void {
+		const { x, y, w, h } = this._strip;
+		// Another floor. Where the pointer is now says nothing about a piece that
+		// was picked up on the last one.
+		if (strip.x !== x || strip.w !== w || strip.y + strip.h !== y + h)
+			this._arrange.drop();
+		this._strip = strip;
 	}
 
 	private _move(
 		now: number,
 		dt: number,
 		{ panel, bar, icons }: Choice,
-		pointer: { x: number; y: number },
-	): void {
-		const { x, y, w, h } = this._strip;
+		{ pointer, popups }: DesktopFacts,
+	): Arranging | null {
+		const { x, y, w } = this._strip;
 		const inStrip = <T extends { x: number; y: number }>(at: T): T => ({
 			...at,
 			x: at.x - x,
@@ -196,7 +267,7 @@ export class App {
 		const at = inStrip(pointer);
 		this._pointer.update(dt, at.x, at.y);
 		const world: World = {
-			...boundsOfMonitor({ x: 0, y: 0, w, h }),
+			...this._bounds,
 			bar: bar && inStrip(bar),
 			icons: icons.map(inStrip),
 			pointer: this._pointer.sample,
@@ -219,7 +290,12 @@ export class App {
 			// Only now: when it fails, the next tick goes on from where it got to.
 			this._synced = true;
 		}
+		this._arrange.tick(dt, at, world);
 		this.colony.update(dt, world, settings);
+		const furniture = this.colony.sizeFor(world.icons);
+		// The handle lies on top of everything, and would take the popup's clicks.
+		const free = popups.some((popup) => isIn(popup, pointer)) ? null : at;
+		return this._arrange.scene(free, world, this._strip, furniture);
 	}
 
 	private _breakOnPurpose(): void {
@@ -240,6 +316,10 @@ function stripOf({ screen, bar }: Choice): Rect {
 	const overPanel = bar ? Math.max(0, y + h - bar.y) : 0;
 	const height = stripHeight(overPanel, h);
 	return { x, y: y + h - height, w, h: height };
+}
+
+function isIn({ x, y, w, h }: Rect, point: { x: number; y: number }): boolean {
+	return point.x >= x && point.x < x + w && point.y >= y && point.y < y + h;
 }
 
 /** As many cats as there can be, each in other clothes: the most work. */

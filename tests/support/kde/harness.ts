@@ -243,6 +243,7 @@ export function desktop(
 		screens,
 		windows,
 		pointer: { x: -5000, y: -5000 },
+		popups: [],
 		mirrored: false,
 		...more,
 	};

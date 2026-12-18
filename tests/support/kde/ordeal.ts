@@ -13,6 +13,8 @@ import {
 	POSITION_SETTINGS,
 } from "../../../src/core/config.ts";
 import { TEMPERAMENTS } from "../../../src/core/temperament.ts";
+import type { App } from "../../../src/platform/kde/app.ts";
+import type { Arranging } from "../../../src/platform/kde/arranging.ts";
 import type { DesktopFacts } from "../../../src/platform/kde/desktop.ts";
 import { makeCats, seeded } from "../core/harness.ts";
 import {
@@ -106,6 +108,17 @@ function savedButtons(turn: number, { screens }: DesktopFacts): string {
 	return span ? JSON.stringify({ size: 1e300, ...span, screenWidth }) : "";
 }
 
+/** How far into it the furniture is dragged about, with clicks in between. */
+const ARRANGE_FROM = 1500;
+
+/** Arrange mode, with all a user does in it coming round again and again. */
+function arrange(app: App, tick: number, x: number, y: number): void {
+	app.setArranging(true);
+	if (tick % 10 === 0) app.press(x, y);
+	if (tick % 30 === 9) app.release();
+	if (tick % 200 === 199) app.resetAll();
+}
+
 /** Whether something this wide can be seen at all, with its middle at x. */
 function onScreen(x: number, width: number, screenWidth: number): boolean {
 	return x + width / 2 >= 0 && x - width / 2 <= screenWidth;
@@ -118,11 +131,15 @@ for (const [i, [settingsName, settings]] of Object.entries(SETTINGS).entries())
 		console.log(`${settingsName}, ${desktopName}`);
 		const host = fakeHost();
 		const app = makeApp(host, settings, savedButtons(i + j, facts));
+		const drawn: Arranging[] = [];
 		for (let tick = 0; tick < TICKS; tick++) {
 			// Back and forth over the floor, with a rest now and then.
 			const { w, h } = facts.screens[0]?.rect ?? { w: 0, h: 0 };
 			const along = tick % 500 < 250 ? Math.abs(Math.sin(tick / 40)) : 0.5;
-			run(app, host, { ...facts, pointer: { x: w * along, y: h - 10 } });
+			const pointer = { x: w * along, y: h - 10 };
+			if (tick >= ARRANGE_FROM) arrange(app, tick, pointer.x, pointer.y);
+			const { arranging } = run(app, host, { ...facts, pointer });
+			if (arranging) drawn.push(arranging);
 			if (app.compose()) await turn();
 		}
 		for (const { kind, x, y } of host.items)
@@ -130,6 +147,17 @@ for (const [i, [settingsName, settings]] of Object.entries(SETTINGS).entries())
 				Number.isFinite(x) && Number.isFinite(y),
 				`${settingsName}, ${desktopName}: a ${kind} is at ${x},${y}`,
 			);
+		for (const { toolbar, handle, outlines } of drawn)
+			for (const place of [
+				toolbar,
+				handle ?? {},
+				...outlines.map(({ rect }) => rect),
+			])
+				for (const [side, at] of Object.entries(place))
+					assert.ok(
+						Number.isFinite(at),
+						`${settingsName}, ${desktopName}: arranging has ${side} ${at}`,
+					);
 		// A screen of no real size shows nothing, and the colony is empty.
 		const width = facts.screens[0]?.rect.w ?? 0;
 		for (const { x, size } of [...app.colony.cats, ...app.colony.props])

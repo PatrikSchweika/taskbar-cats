@@ -8,6 +8,8 @@ import "kde.mjs" as Kde
 QW.Window {
 	id: strip
 
+	// Around the furniture, while it is being arranged. @see Arranging
+	property var outlines: []
 	readonly property int drawnSize: Kde.drawnSize(stage.Screen.devicePixelRatio)
 
 	flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
@@ -29,6 +31,16 @@ QW.Window {
 
 	// Back to front.
 	Item { id: snow; anchors.fill: parent }
+	Repeater {
+		// Only how many there are. So none is made again when one is dragged.
+		model: strip.outlines.length
+
+		Outline {
+			required property int index
+
+			outline: strip.outlines[index] ?? null
+		}
+	}
 	Item { id: stage; anchors.fill: parent }
 	Item { id: tags; anchors.fill: parent }
 

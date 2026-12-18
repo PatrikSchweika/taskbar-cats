@@ -19,8 +19,12 @@ Item {
 	property var meter: null
 	// Made a little after the cats, or when it is first opened.
 	property var popup: null
-	// App.hidden, for the tray's menu.
+	// What arranging the furniture takes. Made a little after the cats as well.
+	property var toolbar: null
+	property var handle: null
+	// App.hidden and App.arranging, for the tray's menu.
 	property bool catsHidden: false
+	property bool arranging: false
 
 	readonly property string file: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/taskbar-cats.conf"
 
@@ -51,9 +55,15 @@ Item {
 		const desktop = Workspace.currentDesktop
 		const activity = Workspace.currentActivity
 		const windows = []
+		const popups = []
 		for (const w of Workspace.stackingOrder) {
-			// Tooltips, menus and the like say nothing, nor do our own settings.
-			if (w.popupWindow || (!w.dock && !w.normalWindow && !w.fullScreen)) continue
+			if (w.popupWindow) {
+				popups.push(rect(w.frameGeometry))
+				continue
+			}
+			// An app without a button says nothing, and none of our own has one.
+			const icon = w.iconGeometry
+			if (!w.dock && !w.fullScreen && !(w.normalWindow && icon?.width > 0)) continue
 			const desktops = w.desktops
 			const activities = w.activities
 			windows.push({
@@ -67,7 +77,7 @@ Item {
 				// Being on none of them in particular means being on all.
 				here: (!desktops.length || desktops.includes(desktop)) && (!activities.length || activities.includes(activity)),
 				frame: rect(w.frameGeometry),
-				icon: w.iconGeometry ? rect(w.iconGeometry) : null
+				icon: icon ? rect(icon) : null
 			})
 		}
 		const pointer = Workspace.cursorPos
@@ -75,6 +85,7 @@ Item {
 			screens: Workspace.screenOrder.map(o => ({ name: o.name, rect: rect(o.geometry) })),
 			windows,
 			pointer: { x: pointer.x, y: pointer.y },
+			popups,
 			mirrored: Application.layoutDirection === Qt.RightToLeft
 		}
 	}
@@ -86,11 +97,38 @@ Item {
 		strip.width = scene.strip.w
 		strip.height = scene.strip.h
 		strip.visible = scene.visible
+		drawArranging(scene)
 		if (app.dressing) dresser.start()
 		if (!popup?.visible) return
 		const { place } = app.popup
 		if (place) popup.moveTo(place)
 		else popup.close()
+	}
+
+	function drawArranging({ arranging: now, strip: around }) {
+		if (!now && !arranging) return
+		if (now && !guard.once("making the toolbar", makeToolbar)) {
+			// Going on without one of them would fail on every tick, and cost the cats.
+			log("cannot arrange the furniture without the toolbar and the handle")
+			app.setArranging(false)
+			now = null
+		}
+		if (now) arranging = true
+		strip.outlines = now ? now.outlines : []
+		if (toolbar) toolbar.show(now, around)
+		if (handle) coverWithHandle(now && now.handle)
+		// Last, so that the next tick tries again when one of them did not go away.
+		if (!now) arranging = false
+	}
+
+	function coverWithHandle(place) {
+		handle.cover(place)
+		// Hidden with the button down, it never hears of the release, and Qt then
+		// keeps the next press from it. The next one made knows nothing of that.
+		if (place || !handle.down) return
+		const old = handle
+		handle = null
+		old.destroy()
 	}
 
 	function tick() {
@@ -102,6 +140,45 @@ Item {
 		catsHidden = app.hidden
 		// Now, and not when the timer gets to it: it is slow while they sleep.
 		tick()
+	}
+
+	function arrange(on) {
+		app.setArranging(on)
+		tick()
+	}
+
+	// The mouse went down on the handle.
+	function takeHold() {
+		const pointer = Workspace.cursorPos
+		app.press(pointer.x, pointer.y)
+	}
+
+	function letGo() {
+		try {
+			// The pointer may have moved since the last one.
+			tick()
+		} finally {
+			app.release()
+		}
+	}
+
+	// The mouse was taken away from the handle.
+	function loseHold() {
+		app.cancelPress()
+	}
+
+	// Make the toolbar and the handle, unless they are there. @returns whether
+	// both are now.
+	function makeToolbar() {
+		if (!toolbar) toolbar = toolbarWindow.createObject(null, { cats: root })
+		if (!handle) handle = handleWindow.createObject(null, { cats: root })
+		return toolbar !== null && handle !== null
+	}
+
+	// Make something that is only needed later. @returns whether there is more.
+	function prepare() {
+		if (!(toolbar && handle) && makeToolbar()) return true
+		return prepareSettings()
 	}
 
 	// @returns whether there is more of it to make.
@@ -143,7 +220,7 @@ Item {
 			// The popup cannot say so itself: the guard lets nothing through any more.
 			if (app) app.popup.closed()
 		} finally {
-			strip.visible = false
+			for (const window of [strip, toolbar, handle]) if (window) window.visible = false
 			ticker.stop()
 			dresser.stop()
 			beats.stop()
@@ -191,6 +268,8 @@ Item {
 	// Without a parent, as Qt does not show a window that has one.
 	Component { id: stripWindow; Strip {} }
 	Component { id: settingsWindow; SettingsPopup {} }
+	Component { id: toolbarWindow; Toolbar {} }
+	Component { id: handleWindow; Handle {} }
 
 	Timer {
 		id: ticker
@@ -207,12 +286,13 @@ Item {
 		onTriggered: if (!root.guard.run(() => root.app.compose(), "dressing the cats")) stop()
 	}
 
-	// So that opening the settings does not hold up KWin for longer than it must.
+	// So that opening the settings, or arranging the furniture, does not hold up
+	// KWin for longer than it must.
 	Timer {
 		interval: 500
 		repeat: true
 		running: root.app !== null
-		onTriggered: if (!root.guard.once("making the settings", root.prepareSettings)) stop()
+		onTriggered: if (!root.guard.once("making the other windows", root.prepare)) stop()
 	}
 
 	Timer {
@@ -254,8 +334,7 @@ Item {
 			try {
 				stored.sync()
 			} finally {
-				if (popup) popup.destroy()
-				if (strip) strip.destroy()
+				for (const window of [popup, toolbar, handle, strip]) if (window) window.destroy()
 			}
 		}
 	}

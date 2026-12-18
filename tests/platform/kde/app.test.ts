@@ -50,6 +50,7 @@ describe("App", () => {
 			visible: true,
 			interval: ACTIVE_INTERVAL_MS,
 			strip: { x: 0, y: 720 - 238, w: 1280, h: 238 },
+			arranging: null,
 		});
 		assert.equal(app.colony.cats.length, 3);
 		assert.equal(host.cats().length, 3);

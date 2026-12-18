@@ -81,6 +81,7 @@ function facts(
 		screens: [A, B],
 		windows,
 		pointer: { x: 0, y: 0 },
+		popups: [],
 		mirrored: false,
 		...more,
 	};
