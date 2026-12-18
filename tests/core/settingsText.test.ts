@@ -9,6 +9,7 @@ import {
 	type PlatformWords,
 	positionsLabel,
 	SEASONS_HINT,
+	SEASONS_TITLE,
 	seasonLabel,
 	type TextKey,
 } from "../../src/core/settingsText.ts";
@@ -133,6 +134,7 @@ describe("the seasons", () => {
 		assert.equal(seasonLabel("off"), "Off");
 		assert.equal(seasonLabel("christmas"), "Christmas");
 		assert.equal(seasonLabel("new-year"), "New Year");
+		assert.equal(SEASONS_TITLE, "Seasons");
 		assert.equal(SEASONS_HINT, "The cats dress up for the time of year.");
 	});
 });

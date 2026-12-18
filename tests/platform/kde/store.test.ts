@@ -205,6 +205,52 @@ describe("SettingsStore", () => {
 		assert.equal(logged.length, 2);
 		assert.match(logged.join(), /disk full/);
 	});
+
+	describe("while held", () => {
+		it("applies every change at once and stores the last one after", () => {
+			const { store, written } = open(storedText());
+			const told: number[] = [];
+			store.onChange(({ fps }) => told.push(fps));
+			store.hold();
+			for (const fps of [13, 14, 15]) store.update({ fps });
+			assert.deepEqual(told, [13, 14, 15]);
+			assert.equal(store.settings.fps, 15);
+			assert.deepEqual(written, []);
+
+			store.release();
+			assert.equal(written.length, 1);
+			assert.equal(open(written[0] ?? "").store.settings.fps, 15);
+			store.update({ fps: 16 });
+			assert.equal(written.length, 2, "stored at once again");
+		});
+
+		it("stores nothing when nothing changed, however often it is let go", () => {
+			const { store, written } = open(storedText());
+			store.hold();
+			store.release();
+			store.release();
+			assert.deepEqual(written, []);
+		});
+
+		it("is not over for good after being held twice", () => {
+			const { store, written } = open(storedText());
+			store.hold();
+			store.hold();
+			store.update({ fps: 20 });
+			store.release();
+			assert.equal(written.length, 1);
+		});
+
+		it("leaves a file it could not read to the user until it is let go", () => {
+			const { store, written } = open("{oops");
+			store.hold();
+			store.update({ fps: 20 });
+			assert.equal(store.unreadable, true);
+			store.release();
+			assert.equal(store.unreadable, false);
+			assert.equal(written.length, 1);
+		});
+	});
 });
 
 describe("ButtonStore", () => {

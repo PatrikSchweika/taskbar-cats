@@ -1,7 +1,7 @@
 #!/bin/bash
 # The desktop itself, inside the container: a D-Bus session with KWin, then
 # Plasma's panel. Started by tools/test-plasma.sh; never run it on your own
-# machine. SCREENS and SCALE come from there.
+# machine. SCREENS, SCALE and SIZE come from there.
 set -u
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
 export KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
@@ -23,7 +23,7 @@ exec dbus-run-session -- bash -c '
         KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
         QT_FORCE_STDERR_LOGGING=1 \
         QT_LOGGING_RULES="kwin_scripting.debug=true;js.debug=true;qml.debug=true" \
-        kwin_wayland --virtual --width 1280 --height 720 \
+        kwin_wayland --virtual --width "${SIZE%x*}" --height "${SIZE#*x}" \
         --output-count "$SCREENS" --scale "$SCALE" --socket wayland-0 \
         > ~/kwin.log 2>&1 &
     kwin=$!

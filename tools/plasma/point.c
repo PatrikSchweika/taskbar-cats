@@ -1,12 +1,15 @@
 /*
  * A hand on the mouse and the keyboard, through KWin's fake-input protocol.
  *
- *     point <x,y,seconds | down | up | click | right>...
+ *     point <x,y,seconds | down | up | click | right | wheel,notches>...
  *     point key <code[,code...]>...
+ *     point type <text>
  *
  * Positions are logical pixels across all screens. To drag, give the down, the
  * way and the up in one run. Key codes are those of linux/input-event-codes.h;
- * codes joined by commas are held together.
+ * codes joined by commas are held together. A wheel turns towards the user, or
+ * away with fewer than 0 notches. Text is typed as on a US keyboard, so it can
+ * only hold what is on one.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +26,17 @@
 #define PRESS_US 60000
 #define STEPS_PER_SECOND 30
 #define MAX_KEYS 8
+/* What KWin makes of one notch of a real wheel. */
+#define NOTCH 15
+
+/* What the keys from KEY_1, KEY_Q, KEY_A and KEY_Z on say, alone and with Shift. */
+static const struct { int first; const char *plain, *shifted; } rows[] = {
+    {KEY_1, "1234567890-=", "!@#$%^&*()_+"},
+    {KEY_Q, "qwertyuiop[]", "QWERTYUIOP{}"},
+    {KEY_A, "asdfghjkl;'`", "ASDFGHJKL:\"~"},
+    {KEY_BACKSLASH, "\\zxcvbnm,./", "|ZXCVBNM<>?"},
+    {KEY_SPACE, " ", ""},
+};
 
 static struct wl_display *display;
 static struct org_kde_kwin_fake_input *input;
@@ -75,6 +89,44 @@ static void glide(double *x, double *y, double to_x, double to_y, double seconds
     *y = to_y;
 }
 
+static void turn(double notches)
+{
+    for (double left = fabs(notches); left > 0; left--) {
+        org_kde_kwin_fake_input_axis(input, WL_POINTER_AXIS_VERTICAL_SCROLL,
+                                     wl_fixed_from_double(notches < 0 ? -NOTCH : NOTCH));
+        wait_us(PRESS_US / 2);
+    }
+}
+
+static int write_text(const char *text)
+{
+    for (; *text; text++) {
+        int key = 0, shift = 0;
+
+        for (unsigned i = 0; i < sizeof rows / sizeof *rows && !key; i++) {
+            const char *at = strchr(rows[i].plain, *text);
+            if (!at && (at = strchr(rows[i].shifted, *text))) {
+                shift = 1;
+                key = rows[i].first + (at - rows[i].shifted);
+            } else if (at)
+                key = rows[i].first + (at - rows[i].plain);
+        }
+        if (!key) {
+            fprintf(stderr, "point: there is no key for %c\n", *text);
+            return 1;
+        }
+        if (shift)
+            org_kde_kwin_fake_input_keyboard_key(input, KEY_LEFTSHIFT, 1);
+        org_kde_kwin_fake_input_keyboard_key(input, key, 1);
+        wait_us(PRESS_US / 4);
+        org_kde_kwin_fake_input_keyboard_key(input, key, 0);
+        if (shift)
+            org_kde_kwin_fake_input_keyboard_key(input, KEY_LEFTSHIFT, 0);
+        wait_us(PRESS_US / 4);
+    }
+    return 0;
+}
+
 static void type(char *chord)
 {
     int keys[MAX_KEYS], count = 0;
@@ -90,7 +142,7 @@ static void type(char *chord)
 
 int main(int argc, char **argv)
 {
-    double x = 0, y = 0, to_x, to_y, seconds;
+    double x = 0, y = 0, to_x, to_y, seconds, notches;
     int typing = argc > 1 && strcmp(argv[1], "key") == 0;
     FILE *place;
 
@@ -107,6 +159,8 @@ int main(int argc, char **argv)
     }
     org_kde_kwin_fake_input_authenticate(input, "taskbar-cats", "testing");
 
+    if (argc == 3 && strcmp(argv[1], "type") == 0)
+        return write_text(argv[2]);
     if ((place = fopen(PLACE, "r"))) {
         if (fscanf(place, "%lf %lf", &x, &y) != 2)
             x = y = 0;
@@ -129,6 +183,8 @@ int main(int argc, char **argv)
             press(BTN_LEFT);
         else if (strcmp(step, "right") == 0)
             press(BTN_RIGHT);
+        else if (sscanf(step, "wheel,%lf", &notches) == 1)
+            turn(notches);
         else if (sscanf(step, "%lf,%lf,%lf", &to_x, &to_y, &seconds) == 3)
             glide(&x, &y, to_x, to_y, seconds);
         else {

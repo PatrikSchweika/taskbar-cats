@@ -9,10 +9,15 @@ import { App, type Host } from "./app.js";
 import { manifest, svgs } from "./assets.js";
 import { CROWD, FAULT } from "./build.js";
 
+export { ACTIVE_INTERVAL_MS } from "../../core/colony.js";
+export { AUTO_POSITION } from "../../core/config.js";
+export { FULL_HOUSE, LAST_CAT } from "../../core/rehoming.js";
+export { PREVIEW_FRAME_MS } from "../../core/sprites.js";
 export { Alarms } from "./alarms.js";
 export { DEBUG, VERSION } from "./build.js";
 export { TickGuard } from "./guard.js";
 export { Meter } from "./meter.js";
+export { keyOf, updateKeys } from "./rows.js";
 export { drawnSize } from "./sprites.js";
 
 /** Starts the cats. @param host what only QML can do. */

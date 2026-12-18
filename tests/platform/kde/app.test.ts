@@ -274,6 +274,42 @@ describe("App", () => {
 		assert.equal(composed, 3);
 	});
 
+	it("shares the same few frames with the popup's previews, cats first", async () => {
+		const made: string[] = [];
+		const host = fakeHost();
+		host.art = watchedArt((path) => made.push(path));
+		const app = makeApp(host, { cats: makeCats(1) });
+		run(app, host, PLAIN);
+		app.popup.opened();
+		await turn();
+		const { walk = 0, ...others } = host.art.manifest.animations;
+		const frames = Object.values(others).reduce((sum, n) => sum + n, walk);
+		for (let more = true; more; ) {
+			const before = made.length;
+			more = app.compose();
+			assert.ok(made.length - before <= JOBS_PER_FRAME);
+			await turn();
+		}
+		// The popup's are the last of them, and only of the one animation.
+		assert.equal(made.length, frames + walk);
+		for (const path of made.slice(frames)) assert.match(path, /walk_/);
+	});
+
+	it("composes fewer of the previews at a time when each takes long", async () => {
+		let composed = 0;
+		const host = fakeHost({
+			art: watchedArt(() => {
+				composed++;
+				host.time += 3;
+			}),
+		});
+		const app = makeApp(host);
+		app.popup.opened();
+		await turn();
+		app.compose();
+		assert.equal(composed, 3);
+	});
+
 	it("leaves when composing is slow, though every tick is quick", async () => {
 		let composed = 0;
 		const host = fakeHost({
@@ -528,6 +564,7 @@ describe("App", () => {
 		const host = fakeHost();
 		const app = makeApp(host);
 		run(app, host, PLAIN);
+		app.popup.opened();
 		assert.equal(app.compose(), true);
 		app.destroy();
 		assert.equal(app.compose(), false);

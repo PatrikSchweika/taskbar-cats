@@ -3,21 +3,35 @@
  *
  * Our code runs inside the program that draws every window, so a job that takes
  * a second freezes the desktop for a second. Anything that adds up goes in here
- * instead, and a timer does a few of them per frame.
+ * instead, and a timer does a few of them per frame. All of it is in one queue,
+ * so that however much there is, a frame never gets more than its share.
  */
 
-export class WorkQueue {
-	private _jobs: (() => void)[] = [];
+interface Job {
+	run(): void;
+	drop(): void;
+}
 
-	/** The promise settles once the job has had its turn. */
-	add<T>(job: () => T): Promise<T> {
+export class WorkQueue {
+	private _jobs: Job[] = [];
+	private _later: Job[] = [];
+
+	/**
+	 * The promise settles once the job has had its turn.
+	 *
+	 * @param later only when there is nothing else to do.
+	 */
+	add<T>(job: () => T, later = false): Promise<T> {
 		return new Promise((resolve, reject) => {
-			this._jobs.push(() => {
-				try {
-					resolve(job());
-				} catch (e) {
-					reject(e);
-				}
+			(later ? this._later : this._jobs).push({
+				run() {
+					try {
+						resolve(job());
+					} catch (e) {
+						reject(e);
+					}
+				},
+				drop: () => reject(new Error("the work was dropped")),
 			});
 		});
 	}
@@ -34,15 +48,21 @@ export class WorkQueue {
 		const end = now() + ms;
 		for (let done = 0; done < jobs; done++) {
 			if (done > 0 && now() >= end) break;
-			const job = this._jobs.shift();
+			const job = this._jobs.shift() ?? this._later.shift();
 			if (!job) break;
-			job();
+			job.run();
 		}
-		return this._jobs.length > 0;
+		return this._jobs.length + this._later.length > 0;
+	}
+
+	/** Give up on what could wait. Its promises are rejected. */
+	dropLater(): void {
+		for (const job of this._later.splice(0)) job.drop();
 	}
 
 	/** Forget them all. Their promises never settle. */
 	clear(): void {
 		this._jobs = [];
+		this._later = [];
 	}
 }

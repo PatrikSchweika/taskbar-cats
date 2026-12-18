@@ -17,9 +17,11 @@ Item {
 	property var guard: null
 	property var alarms: null
 	property var meter: null
+	// Made a little after the cats, or when it is first opened.
+	property var popup: null
+	// App.hidden, for the tray's menu.
+	property bool catsHidden: false
 
-	// Made by the first save.
-	property var saved: null
 	readonly property string file: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/taskbar-cats.conf"
 
 	function log(text) {
@@ -37,8 +39,7 @@ Item {
 	}
 
 	function save(key, text) {
-		if (!saved) saved = writer.createObject(root)
-		saved[key] = text
+		stored.setValue(key, text)
 	}
 
 	function rect(g) {
@@ -51,8 +52,8 @@ Item {
 		const activity = Workspace.currentActivity
 		const windows = []
 		for (const w of Workspace.stackingOrder) {
-			// Tooltips, menus and the like say nothing.
-			if (!w.dock && !w.normalWindow && !w.fullScreen) continue
+			// Tooltips, menus and the like say nothing, nor do our own settings.
+			if (w.popupWindow || (!w.dock && !w.normalWindow && !w.fullScreen)) continue
 			const desktops = w.desktops
 			const activities = w.activities
 			windows.push({
@@ -86,6 +87,10 @@ Item {
 		strip.height = scene.strip.h
 		strip.visible = scene.visible
 		if (app.dressing) dresser.start()
+		if (!popup?.visible) return
+		const { place } = app.popup
+		if (place) popup.moveTo(place)
+		else popup.close()
 	}
 
 	function tick() {
@@ -94,17 +99,58 @@ Item {
 
 	function toggle() {
 		app.hidden = !app.hidden
+		catsHidden = app.hidden
 		// Now, and not when the timer gets to it: it is slow while they sleep.
 		tick()
 	}
 
-	// Called by the guard, once it has had enough.
+	// @returns whether there is more of it to make.
+	function prepareSettings() {
+		if (popup) return popup.prepare()
+		popup = settingsWindow.createObject(null, { model: app.popup, guard })
+		return true
+	}
+
+	function showSettings() {
+		// For where the panel is now.
+		tick()
+		const { place } = app.popup
+		if (!place) return
+		if (!popup) prepareSettings()
+		popup.moveTo(place)
+		app.popup.opened()
+		popup.refresh()
+		popup.show()
+	}
+
+	function toggleSettings() {
+		if (popup?.visible) popup.close()
+		else showSettings()
+	}
+
+	// Called whenever something in the settings is another.
+	function settingsChanged() {
+		// The cats show it at once, also when they sleep and ticks are slow.
+		ticker.interval = Math.min(ticker.interval, Kde.ACTIVE_INTERVAL_MS)
+		if (popup?.visible) popup.refresh()
+	}
+
+	// Called by the guard, once it has had enough. Without the cats, the tray icon
+	// and the settings would do nothing, so they go as well.
 	function leave() {
-		strip.visible = false
-		ticker.stop()
-		dresser.stop()
-		beats.stop()
-		alarms.clear()
+		try {
+			// First, so that nothing can keep a slider that is held from being stored.
+			// The popup cannot say so itself: the guard lets nothing through any more.
+			if (app) app.popup.closed()
+		} finally {
+			strip.visible = false
+			ticker.stop()
+			dresser.stop()
+			beats.stop()
+			alarms.clear()
+			tray.active = false
+			if (popup) popup.close()
+		}
 	}
 
 	// For Alarms, which says what it may count on.
@@ -119,22 +165,11 @@ Item {
 
 	Component { id: delay; Timer { running: true } }
 
-	// Only for reading. One with properties writes to the file as soon as it finds
-	// that one of them is not in there, and a damaged file has to stay as it is.
+	// Without properties of its own: with them it writes to the file as soon as it
+	// finds that one is not in there, and a damaged file has to stay as it is. This
+	// way it only writes what save() gives it. It is here from the start, because
+	// the first save may come as late as when all this is being destroyed.
 	Settings { id: stored; location: root.file }
-
-	// For writing, which Qt does by itself a moment after a change, and when this
-	// is destroyed.
-	Component {
-		id: writer
-
-		Settings {
-			property string settings
-			property string buttons
-
-			location: root.file
-		}
-	}
 
 	ShortcutHandler {
 		name: "Taskbar Cats: hide"
@@ -143,8 +178,19 @@ Item {
 		onActivated: root.guard.once("hiding or showing the cats", root.toggle)
 	}
 
+	// For those without a tray. KDE has the user pick the keys.
+	ShortcutHandler {
+		name: "Taskbar Cats: settings"
+		text: "Taskbar Cats: settings"
+		sequence: ""
+		onActivated: root.guard.once("opening the settings", root.toggleSettings)
+	}
+
+	Loader { id: tray }
+
 	// Without a parent, as Qt does not show a window that has one.
 	Component { id: stripWindow; Strip {} }
+	Component { id: settingsWindow; SettingsPopup {} }
 
 	Timer {
 		id: ticker
@@ -159,6 +205,14 @@ Item {
 		repeat: true
 		// After a failure the next tick starts it again, if there is more to do.
 		onTriggered: if (!root.guard.run(() => root.app.compose(), "dressing the cats")) stop()
+	}
+
+	// So that opening the settings does not hold up KWin for longer than it must.
+	Timer {
+		interval: 500
+		repeat: true
+		running: root.app !== null
+		onTriggered: if (!root.guard.once("making the settings", root.prepareSettings)) stop()
 	}
 
 	Timer {
@@ -185,7 +239,10 @@ Item {
 			saveButtons: text => save("buttons", text)
 		}
 		app = guard.start(() => Kde.createApp(host, load()))
-		if (app) ticker.start()
+		if (!app) return
+		app.popup.onChange = settingsChanged
+		ticker.start()
+		tray.setSource("Tray.qml", { cats: root })
 	}
 
 	Component.onDestruction: {
@@ -195,8 +252,9 @@ Item {
 		} finally {
 			// Whatever fails, the strip must not stay on the screen.
 			try {
-				if (saved) saved.sync()
+				stored.sync()
 			} finally {
+				if (popup) popup.destroy()
 				if (strip) strip.destroy()
 			}
 		}

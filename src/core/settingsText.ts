@@ -7,7 +7,7 @@
 import type { BOOL_SETTINGS, INT_SETTINGS, SeasonChoice } from "./config.js";
 import { SEASONS } from "./season.js";
 
-/** The headings, the same and in the same order as GNOME's. */
+/** The headings after the seasons', the same and in the same order as GNOME's. */
 export const GROUPS = [
 	"Behaviour",
 	"Mischief",
@@ -133,6 +133,7 @@ export function positionsLabel(noun: "Bed" | "Post" | "Bowl"): Label {
 	};
 }
 
+export const SEASONS_TITLE = "Seasons";
 export const SEASONS_HINT = "The cats dress up for the time of year.";
 
 export function seasonLabel(choice: SeasonChoice): string {

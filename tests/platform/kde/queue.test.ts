@@ -81,9 +81,34 @@ describe("WorkQueue", () => {
 		assert.equal(second, true);
 	});
 
+	it("does what can wait only once nothing else is left", () => {
+		const queue = new WorkQueue();
+		const done: string[] = [];
+		void queue.add(() => done.push("later 1"), true);
+		void queue.add(() => done.push("later 2"), true);
+		for (const job of ["a", "b", "c"]) void queue.add(() => done.push(job));
+		assert.equal(queue.run(2), true);
+		assert.deepEqual(done, ["a", "b"]);
+		assert.equal(queue.run(2), true);
+		assert.deepEqual(done, ["a", "b", "c", "later 1"]);
+		assert.equal(queue.run(2), false);
+		assert.equal(done.at(-1), "later 2");
+	});
+
+	it("drops only what could wait, and says so", async () => {
+		const queue = new WorkQueue();
+		const later = queue.add(() => assert.fail("it ran"), true);
+		const job = queue.add(() => "done");
+		queue.dropLater();
+		assert.equal(queue.run(4), false);
+		await assert.rejects(later, /dropped/);
+		assert.equal(await job, "done");
+	});
+
 	it("forgets what it had to do", () => {
 		const queue = new WorkQueue();
 		void queue.add(() => assert.fail("it ran"));
+		void queue.add(() => assert.fail("it ran"), true);
 		queue.clear();
 		assert.equal(queue.run(4), false);
 	});

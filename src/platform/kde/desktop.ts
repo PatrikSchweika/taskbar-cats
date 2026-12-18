@@ -45,6 +45,8 @@ export interface DesktopFacts {
 export interface Choice {
 	screen: ScreenFacts;
 	panel: WindowFacts | null;
+	/** The one that panel is along. */
+	edge: Edge | null;
 	/** The panel, when it is along the bottom. */
 	bar: Rect | null;
 	/** Left to right. Empty unless there is a `bar`. */
@@ -61,7 +63,7 @@ const LONG = 2;
 /** A panel that is less than this off, in px, has not moved. */
 const SAME = 1;
 
-type Edge = "bottom" | "top" | "left" | "right";
+export type Edge = "bottom" | "top" | "left" | "right";
 
 /** Where a panel was when its edge was worked out. */
 interface Place {
@@ -300,10 +302,17 @@ export class PanelPicker {
 
 		const panel = panels.find(({ window }) => window.id === this._panelId);
 		if (!panel)
-			return { screen: screens[0], panel: null, bar: null, icons: [] };
+			return {
+				screen: screens[0],
+				panel: null,
+				edge: null,
+				bar: null,
+				icons: [],
+			};
 		return {
 			screen: panel.screen,
 			panel: panel.window,
+			edge: panel.place.edge,
 			bar: panel.place.edge === "bottom" ? panel.window.frame : null,
 			icons: panel.icons,
 		};

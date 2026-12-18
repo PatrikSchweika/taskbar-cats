@@ -214,6 +214,7 @@ describe("PanelPicker", () => {
 			assert.deepEqual(choice, {
 				screen: A,
 				panel: null,
+				edge: null,
 				bar: null,
 				icons: [],
 			});

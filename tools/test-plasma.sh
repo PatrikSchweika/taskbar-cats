@@ -4,12 +4,18 @@
 # KWin and Plasma's panel run without a screen, in a Docker container with no
 # network and a memory limit. Needs Docker and a graphics device.
 #
-#   tools/test-plasma.sh start [screens] [scale]   # 1280x720 logical pixels each
+#   tools/test-plasma.sh start [screens] [scale] [size]  # of each, in logical
+#                                              # pixels; 1280x720 if not given
 #   npm run kde:build && tools/test-plasma.sh install
 #   tools/test-plasma.sh run -d konsole        # -d: leave it running
 #   tools/test-plasma.sh run qdbus-qt6 org.kde.KWin /KWin supportInformation
 #   tools/test-plasma.sh point 640,690,2 click # x,y,seconds to get there
+#   tools/test-plasma.sh point 900,400,1 wheel,5   # scroll down five notches
 #   tools/test-plasma.sh key 29,56,46          # held together: Ctrl+Alt+C
+#   tools/test-plasma.sh key 1                 # Escape
+#   tools/test-plasma.sh type "Miso 2"         # what a US keyboard has
+#   tools/test-plasma.sh shortcut "Taskbar Cats: settings"   # one of KWin's, by name
+#   tools/test-plasma.sh colours BreezeDark    # or BreezeLight
 #   tools/test-plasma.sh shot out.png [x,y,w,h] [zoom]
 #   tools/test-plasma.sh restart               # as after a crash; the home folder stays
 #   tools/test-plasma.sh log                   # KWin's, with what the script logs
@@ -55,7 +61,8 @@ inside() {
 }
 
 start() {
-    local screens="${1:-1}" scale="${2:-1}" device
+    local screens="${1:-1}" scale="${2:-1}" size="${3:-1280x720}" device
+    [[ "$size" =~ ^[0-9]+x[0-9]+$ ]] || die "a size is like 1280x600, not $size"
     device="$(gpu)"
     [ -n "$device" ] || die "no graphics device that works here; name one in PLASMA_GPU"
     stop >/dev/null || exit 1
@@ -70,9 +77,9 @@ start() {
     docker run --detach --name "$NAME" \
         --network none --memory 4g --memory-swap 4g --pids-limit 1500 \
         --device "$device" --group-add "$(stat -c %g "$device")" \
-        --env LANG=C.UTF-8 --env SCREENS="$screens" --env SCALE="$scale" \
+        --env LANG=C.UTF-8 --env SCREENS="$screens" --env SCALE="$scale" --env SIZE="$size" \
         "$NAME" >/dev/null || die "could not start the container"
-    wait_for_panel "$screens" "$scale"
+    wait_for_panel "$screens" "$scale" "$size"
     trap - EXIT HUP INT TERM
 }
 
@@ -81,19 +88,19 @@ start() {
 # An installed script loads with the new session, without another install.
 restart() {
     local size
-    size="$(inside -- bash -c 'echo "$SCREENS $SCALE"')" || die "nothing to restart: start it first"
+    size="$(inside -- bash -c 'echo "$SCREENS $SCALE $SIZE"')" || die "nothing to restart: start it first"
     docker kill "$NAME" >/dev/null && docker start "$NAME" >/dev/null \
         || die "could not restart the container"
-    # shellcheck disable=SC2086 # Two words on purpose.
+    # shellcheck disable=SC2086 # Three words on purpose.
     wait_for_panel $size
 }
 
 wait_for_panel() {
-    local screens="$1" scale="$2"
+    local screens="$1" scale="$2" size="$3"
     for _ in $(seq 30); do
         sleep 1
         has_panel || continue
-        [ "$scale" = 1 ] || rescale "$screens" "$scale" || die "could not scale the screens"
+        [ "$scale" = 1 ] || rescale "$screens" "$scale" "${size%x*}" || die "could not scale the screens"
         echo "Plasma is up"
         return
     done
@@ -110,11 +117,11 @@ has_panel() {
 }
 
 # KWin makes its screens larger by the scale it is started with, but does not
-# scale what is on them. After this they are 1280x720 logical pixels again.
+# scale what is on them. After this they have their logical size again.
 rescale() {
-    local screens="$1" scale="$2" changes=() i
+    local screens="$1" scale="$2" width="$3" changes=() i
     for ((i = 0; i < screens; i++)); do
-        changes+=("output.Virtual-$i.scale.$scale" "output.Virtual-$i.position.$((i * 1280)),0")
+        changes+=("output.Virtual-$i.scale.$scale" "output.Virtual-$i.position.$((i * width)),0")
     done
     inside -- timeout 10 kscreen-doctor "${changes[@]}" >/dev/null || return 1
     # It says nothing of a change that was refused, so ask KWin. KWin rounds.
@@ -157,6 +164,13 @@ run() {
     inside "${options[@]}" -- "$@"
 }
 
+# As if its keys were pressed, also when it has none.
+shortcut() {
+    [ $# = 1 ] || usage
+    inside -- qdbus-qt6 org.kde.kglobalaccel /component/kwin \
+        org.kde.kglobalaccel.Component.invokeShortcut "$1"
+}
+
 shot() {
     local out="${1:-}"
     [ -n "$out" ] || usage
@@ -165,8 +179,9 @@ shot() {
 }
 
 usage() {
-    echo "usage: $0 start [screens] [scale] | restart | stop | install |" >&2
-    echo "       point <x,y,secs|down|up|click|right>... | key <code[,code]>... |" >&2
+    echo "usage: $0 start [screens] [scale] [size] | restart | stop | install |" >&2
+    echo "       point <x,y,secs|down|up|click|right|wheel,notches>... |" >&2
+    echo "       key <code[,code]>... | type <text> | shortcut <name> | colours <scheme> |" >&2
     echo "       shot <file> [x,y,w,h] [zoom] | log | run [-d] <command>..." >&2
     exit 1
 }
@@ -180,6 +195,9 @@ case "$command" in
     install) install ;;
     point)   inside -- /opt/plasma/point "$@" ;;
     key)     inside -- /opt/plasma/point key "$@" ;;
+    type)    [ $# = 1 ] || usage; inside -- /opt/plasma/point type "$1" ;;
+    shortcut) shortcut "$@" ;;
+    colours) [ $# = 1 ] || usage; inside -- plasma-apply-colorscheme "$1" ;;
     shot)    shot "$@" ;;
     log)     docker exec "$NAME" bash -c 'cat ~/kwin.log' ;;
     run)     run "$@" ;;

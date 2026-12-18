@@ -39,12 +39,12 @@ export const ART: Art = {
 };
 
 /** The same art, which says so whenever a frame is composed from it. */
-export function watchedArt(onFrame: () => void): Art {
-	const watched = (svg: string): string =>
+export function watchedArt(onFrame: (path: string) => void): Art {
+	const watched = (path: string, svg: string): string =>
 		// Composing looks for the end of a frame's fur exactly once.
 		Object.assign(Object(svg), {
 			lastIndexOf(text: string): number {
-				onFrame();
+				onFrame(path);
 				return svg.lastIndexOf(text);
 			},
 		});
@@ -54,7 +54,7 @@ export function watchedArt(onFrame: () => void): Art {
 			Object.entries(ART.svgs).map(([path, svg]) => [
 				path,
 				// With a tail of its own, the fur is in another folder.
-				/^(fur|tails)\//.test(path) ? watched(svg) : svg,
+				/^(fur|tails)\//.test(path) ? watched(path, svg) : svg,
 			]),
 		),
 	};
@@ -102,9 +102,12 @@ export interface FakeHost extends Host {
 	time: number;
 	/** The cats' own pictures, without furniture. */
 	cats(): FakeItem[];
+	/** Let time go by, and what `after` was asked for come due. */
+	pass(ms: number): void;
 }
 
 export function fakeHost(over: Partial<Host> = {}): FakeHost {
+	let alarms: { at: number; fn: () => void }[] = [];
 	const host: FakeHost = {
 		art: ART,
 		flags: { crowd: false, fault: null },
@@ -122,7 +125,19 @@ export function fakeHost(over: Partial<Host> = {}): FakeHost {
 			host.logged.push(text);
 		},
 		now: () => host.time,
-		after: () => () => {},
+		after(ms, fn) {
+			const alarm = { at: host.time + ms, fn };
+			alarms.push(alarm);
+			return () => {
+				alarms = alarms.filter((other) => other !== alarm);
+			};
+		},
+		pass(ms) {
+			host.time += ms;
+			const due = alarms.filter(({ at }) => at <= host.time);
+			alarms = alarms.filter(({ at }) => at > host.time);
+			for (const { fn } of due) fn();
+		},
 		saveSettings: (text) => {
 			host.saved.settings.push(text);
 		},

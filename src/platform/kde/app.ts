@@ -28,7 +28,9 @@ import {
 	mustHide,
 	PanelPicker,
 } from "./desktop.js";
-import { type Art, Sprites } from "./sprites.js";
+import { PopupModel } from "./popup.js";
+import { WorkQueue } from "./queue.js";
+import { type Art, BUDGET_MS, JOBS_PER_FRAME, Sprites } from "./sprites.js";
 import { ButtonStore, SettingsStore } from "./store.js";
 import { type Item, SpeckView, SpriteView, Stack, TagView } from "./views.js";
 
@@ -66,11 +68,14 @@ export interface Scene {
 export class App {
 	readonly colony: Colony;
 	readonly store: SettingsStore;
+	readonly popup: PopupModel;
 	/** By the user. */
 	hidden = false;
 
 	private readonly _host: Host;
 	private readonly _buttons: ButtonStore;
+	/** For all there is to dress, so that together it keeps to a frame's share. */
+	private readonly _queue = new WorkQueue();
 	private readonly _sprites: Sprites;
 	private readonly _picker = new PanelPicker();
 	private readonly _pointer = new PointerTracker();
@@ -102,9 +107,12 @@ export class App {
 			(text) => host.saveButtons(text),
 			host.log,
 		);
-		this._sprites = new Sprites(host.art, host.now, (error) =>
-			host.log(`cannot dress a cat: ${error}`),
+		this._sprites = new Sprites(
+			host.art,
+			(job) => this._queue.add(job),
+			(error) => host.log(`cannot dress a cat: ${error}`),
 		);
+		this.popup = new PopupModel(this, host, this._queue);
 		const stack = new Stack();
 		const sprite = () => new SpriteView(host.make("sprite", "stage"), stack);
 		this.colony = new Colony({
@@ -125,18 +133,24 @@ export class App {
 
 	/** Whether {@link compose} has work to do. */
 	get dressing(): boolean {
-		return this._sprites.dressing;
+		return this._sprites.dressing || this.popup.dressing;
 	}
 
 	/** One frame's worth of dressing. @returns whether there is more. */
 	compose(): boolean {
-		return this._sprites.compose();
+		// The queue can be empty with a look unfinished: what comes next is only
+		// added once the promises of the last jobs have been told.
+		return (
+			this._queue.run(JOBS_PER_FRAME, BUDGET_MS, this._host.now) ||
+			this.dressing
+		);
 	}
 
 	tick(facts: DesktopFacts): Scene {
 		this._breakOnPurpose();
 		// Read even while hidden, so the picker sees every change there is.
 		const choice = this._picker.pick(facts);
+		this.popup.see(choice);
 		if (choice) this._strip = stripOf(choice);
 		const strip = this._strip;
 		if (!choice || this.hidden || mustHide(choice, facts)) {
@@ -160,8 +174,11 @@ export class App {
 	}
 
 	destroy(): void {
+		// First, as it stores what a slider that is still held has changed.
+		this.popup.destroy();
 		this.colony.destroy();
 		this._sprites.destroy();
+		this._queue.clear();
 	}
 
 	private _move(

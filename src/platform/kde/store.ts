@@ -30,6 +30,9 @@ export class SettingsStore {
 	private readonly _raw: Record<string, unknown>;
 	private _settings: Settings;
 	private _unreadable = false;
+	private _held = false;
+	/** There is a change that is not stored yet. */
+	private _unsaved = false;
 
 	/** @param text what was stored; empty when nothing ever was. */
 	constructor(text: string, write: Write, log: Log) {
@@ -58,7 +61,7 @@ export class SettingsStore {
 
 	/**
 	 * What is stored, or the cats in it, could not be read. It is the user's to
-	 * repair, so nothing may write to that file until the first change does.
+	 * repair, so nothing may write to that file until the first change is stored.
 	 */
 	get unreadable(): boolean {
 		return this._unreadable;
@@ -69,10 +72,24 @@ export class SettingsStore {
 		const next = normalizeSettings(toStorage({ ...this._settings, ...patch }));
 		if (textOf(next) === textOf(this._settings)) return false;
 		this._settings = next;
-		this._unreadable = false;
-		this._save();
+		if (this._held) this._unsaved = true;
+		else this._save();
 		for (const listener of this._listeners) listener(next);
 		return true;
+	}
+
+	/**
+	 * Until {@link release}, changes count at once but are not stored. For a
+	 * slider that is being dragged: storing may take KWin more than a frame.
+	 */
+	hold(): void {
+		this._held = true;
+	}
+
+	/** Store what changed while it was held, if anything did. */
+	release(): void {
+		this._held = false;
+		if (this._unsaved) this._save();
 	}
 
 	onChange(listener: (settings: Settings) => void): void {
@@ -80,6 +97,8 @@ export class SettingsStore {
 	}
 
 	private _save(): void {
+		this._unsaved = false;
+		this._unreadable = false;
 		const all = { ...this._raw, ...toStorage(this._settings) };
 		save("the settings", JSON.stringify(all), this._write, this._log);
 	}

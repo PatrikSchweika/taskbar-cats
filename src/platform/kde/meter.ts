@@ -5,6 +5,9 @@
  * A tick's own time does not tell the second. Qt runs promises apart from the
  * call that resolves them, so most of the work of dressing is in no call of
  * ours. A timer that wants to run all the time notices whenever it could not.
+ *
+ * While something in QML is animated, as when the settings scroll, Qt lets such
+ * timers run once a frame. It then says 16 ms and more though nothing was held.
  */
 
 const REPORT_MS = 5000;

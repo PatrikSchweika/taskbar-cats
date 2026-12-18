@@ -13,7 +13,6 @@ import {
 } from "../../core/sprites.js";
 import type { SpriteSource } from "../../core/types.js";
 import { Wardrobe } from "../../core/wardrobe.js";
-import { WorkQueue } from "./queue.js";
 
 /** What the generated assets.mjs holds. */
 export interface Art {
@@ -28,7 +27,7 @@ export interface Art {
  */
 export const JOBS_PER_FRAME = 4;
 /** When no other is started, which leaves half of a frame to everything else. */
-const BUDGET_MS = 8;
+export const BUDGET_MS = 8;
 
 /** Pixels across every picture. */
 const GRID = 32;
@@ -51,37 +50,38 @@ function dataUrl(svg: string): string {
 }
 
 export class Sprites implements SpriteSource {
-	private readonly _now: () => number;
-	private readonly _queue = new WorkQueue();
 	private readonly _table: FrameTable<string>;
 	private readonly _wardrobe: Wardrobe<string>;
+	/** Any of the animations: a look gets all of them at once. */
+	private readonly _anyAnimation: string;
 	/** The keys of the looks being worn. */
 	private _worn: string[] = [];
 
 	/**
 	 * Throws when the plain art, which stands in for all other, is not whole.
 	 *
-	 * @param now in milliseconds.
+	 * @param later does a job when there is time for it.
 	 */
 	constructor(
 		{ manifest, svgs }: Art,
-		now: () => number,
+		later: <T>(job: () => T) => Promise<T>,
 		onError: (error: unknown) => void,
 	) {
-		this._now = now;
 		const read = (path: string): string => {
 			const svg = svgs[path];
 			if (!svg) throw new Error(`there is no picture ${path}`);
 			return svg;
 		};
 		this._table = new FrameTable(manifest, (path) => dataUrl(read(path)));
+		this._anyAnimation =
+			Object.keys(manifest.animations)[0] ?? FALLBACK_ANIMATION;
 		this._wardrobe = new Wardrobe(
 			this._table,
 			{
 				read: async (path) => read(path),
 				// Encoding a picture takes as long as composing it.
-				make: (_key, _file, svg) => this._queue.add(() => dataUrl(svg)),
-				run: (job) => this._queue.add(job),
+				make: (_key, _file, svg) => later(() => dataUrl(svg)),
+				run: later,
 			},
 			onError,
 		);
@@ -102,23 +102,16 @@ export class Sprites implements SpriteSource {
 
 	/** Whether any look is still being made. */
 	get dressing(): boolean {
-		return this._worn.some(
-			(key) => !this._wardrobe.frames(key, FALLBACK_ANIMATION).length,
-		);
+		return this._worn.some((key) => !this.isWhole(key));
 	}
 
-	/** One frame's worth of making them. @returns whether there is more. */
-	compose(): boolean {
-		// The queue can be empty with a look unfinished: what comes next is only
-		// added once the promises of the last jobs have been told.
-		return (
-			this._queue.run(JOBS_PER_FRAME, BUDGET_MS, this._now) || this.dressing
-		);
+	/** Whether a look has its pictures. */
+	isWhole(look: string): boolean {
+		return this._wardrobe.frames(look, this._anyAnimation).length > 0;
 	}
 
 	destroy(): void {
 		this._worn = [];
-		this._queue.clear();
 		this._wardrobe.destroy();
 		this._table.destroy();
 	}

@@ -30,6 +30,7 @@ import {
 	labelOf,
 	positionsLabel,
 	SEASONS_HINT,
+	SEASONS_TITLE,
 	seasonLabel,
 } from "../../../core/settingsText.js";
 import {
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
 
 	// -- everything else, under its heading --------------------------------
 	const seasonsGroup = element("section", "group");
-	seasonsGroup.appendChild(element("h2", undefined, "Seasons"));
+	seasonsGroup.appendChild(element("h2", undefined, SEASONS_TITLE));
 	form.appendChild(seasonsGroup);
 	const groups = new Map(
 		GROUPS.map((title) => {
